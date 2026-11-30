@@ -731,10 +731,10 @@ const PaymentForOrders = () => {
                                                             </Tooltip>
                                                         </p>
                                                         <p className={styles.clarification}>{t('*Співпадіння визначається за')}
-                                                            {t('діапазоном дати')}
-                                                            {t('транзакції')} {tabData.similarity_ranges?.transaction_date_range} {t('год')}
-                                                            {t('та діапазоном')}
-                                                            {t('суми')} {tabData.similarity_ranges?.amount_range}</p>
+                                                            {' '}{t('діапазоном дати')}
+                                                            {' '}{t('транзакції')} {tabData.similarity_ranges?.transaction_date_range} {t('год')}
+                                                            {' '}{t('та діапазоном')}
+                                                            {' '}{t('суми')} {tabData.similarity_ranges?.amount_range}</p>
                                                     </div>
                                                 </div>
                                                 <div className={styles.btnRow}>

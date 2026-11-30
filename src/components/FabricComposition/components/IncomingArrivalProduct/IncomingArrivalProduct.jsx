@@ -1026,7 +1026,7 @@ const handleCapacityValidationChange = (info) => {
 
                             <p style={{ margin: 0 }}>
                                 {t('Накладну неможливо зберегти, поки кількість у проблемних комірках')}
-                                {t('перевищує доступний ліміт.')}
+                                {' '}{t('перевищує доступний ліміт.')}
                             </p>
 
                             {capacityValidationInfo.violations.map((item, index) => {

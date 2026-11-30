@@ -1004,7 +1004,7 @@ const IncomingArrivalFabric = () => {
 
                             <p style={{ margin: 0 }}>
                                 {t('Накладну неможливо зберегти, поки кількість у проблемних комірках')}
-                                {t('перевищує доступний ліміт.')}
+                                {' '}{t('перевищує доступний ліміт.')}
                             </p>
 
                             {capacityValidationInfo.violations.map((item, index) => (
@@ -1030,7 +1030,7 @@ const IncomingArrivalFabric = () => {
                                     {mode === 'edit' && (
                                         <p style={{ margin: 0 }}>
                                             {t('Ви можете перерозподіляти сумарну кількість в межах')} <strong>{formatCapacityNumber(item.capacityLimit)}</strong> {t('між рядками')}  <strong>{item.rows.map(row => row.rowNumber).join(', ')}</strong> {t('або обирати інші комірки.')}
-                                            {t('(З урахуванням раніше збереженої в цій накладній кількості доступно:')}{' '}
+                                            {' '}{t('(З урахуванням раніше збереженої в цій накладній кількості доступно:')}{' '}
                                             <strong>{formatCapacityNumber(item.remainingCapacity)}</strong>,
                                             {' '}{t('раніше збережено в цій накладній:')}{' '}
                                             <strong>{formatCapacityNumber(item.originalQty)}</strong>.)
