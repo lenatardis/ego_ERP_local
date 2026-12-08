@@ -1,7 +1,7 @@
 // Seed data for the bedding templates section (Шаблони постільної білизни, /calculator/* endpoints)
 // and the CRM fabric (product) types it uses. The original backend is unavailable; records are taken
 // from screenshots of the original admin panel, shapes mirror what the Templates/* pages read.
-// Served by src/mocks/handlers/calculatorTemplates.js.
+// Served by src/mocks/handlers/calculatorTemplates.ts.
 //
 // Relations are stored by id (`type_id`, `part_ids`, `kit_size_id`, `fabric_type_id`, `component_ids`)
 // and expanded when a response is built, so renames propagate across pages.

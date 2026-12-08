@@ -1,11 +1,11 @@
 // Seed data for the Pricelist (Прайслісти) and Sources (Джерела) pages (the original backend is unavailable).
 // Record shapes mirror the original API, as consumed by Pricelist.jsx, Sources.jsx and NewPrices.jsx;
-// served by src/mocks/handlers/pricelists.js.
+// served by src/mocks/handlers/pricelists.ts.
 // A source references its pricelist by `prices_list_id`; the handler expands it into `prices_list`
 // and builds each pricelist's `sources`, so renames propagate. Sources are the order (lead) sources
 // shared with the CRM. `orders_count` is the original panel's figure, kept as seed data only: the delete warning
-// counts the CRM orders that really use the source (handlers/pricelists.js, the shared orders).
-// `price_count` is not stored: the handler counts the prices of src/mocks/data/prices.js.
+// counts the CRM orders that really use the source (handlers/pricelists.ts, the shared orders).
+// `price_count` is not stored: the handler counts the prices of src/mocks/data/prices.ts.
 // Data is generated with a seeded PRNG so it is identical on every reload.
 
 import { mulberry32 } from './fabrics';

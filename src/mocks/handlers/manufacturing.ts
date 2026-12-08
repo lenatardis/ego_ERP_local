@@ -1,7 +1,19 @@
 import { http, HttpResponse } from 'msw';
-import { API, withAuth, isSet, paginate, notFound, getRequestUser } from './utils';
+import { API, withAuth, isSet, paginate, notFound, getRequestUser, jsonBody } from './utils';
 import { getCollection, saveCollection } from '../db';
-import { DEMO_MANUFACTURING_ORDERS, DEMO_WORKPLACES, DEMO_STAGE_WORKER, HISTORY, historyText } from '../data/manufacturing';
+import {
+    DEMO_MANUFACTURING_ORDERS, DEMO_WORKPLACES, DEMO_STAGE_WORKER, HISTORY, historyText, type ManufacturingOrder, type WorkerRole,
+} from '../data/manufacturing';
+import type { DemoUser } from '../data/demoUsers';
+import type { Fabric, FabricRoll } from '../data/fabrics';
+import type { ProductionStatus } from '../shared/types';
+
+/** PATCH body: one of the four actions listed above. */
+interface ManufacturingPatch {
+    status?: string;
+    component?: ({ id: number | string } & Partial<Record<'is_sewn' | 'is_packed', unknown>>)[];
+    warehouse_item?: { id: number | string; cell?: number | string; unit?: number | string | null; is_packed?: unknown };
+}
 import { DEMO_FABRICS, DEMO_FABRIC_ROLLS } from '../data/fabrics';
 import { DEMO_PRODUCTS } from '../data/products';
 import { toIso } from '../data/vendors';
@@ -26,18 +38,18 @@ import { localizeCatalogText } from '../shared/catalog/en';
 // (the order was assigned to the next worker); the demo does it right away: finishing a stage assigns
 // the next stage's demo worker (unless someone is already assigned) and starts that stage.
 
-const orders = () => getCollection('manufacturingOrders', DEMO_MANUFACTURING_ORDERS);
+const orders = (): ManufacturingOrder[] => getCollection('manufacturingOrders', DEMO_MANUFACTURING_ORDERS);
 const fabrics = () => getCollection('fabrics', DEMO_FABRICS);
 const fabricRolls = () => getCollection('fabricRolls', DEMO_FABRIC_ROLLS); // fabricId -> rolls[]
 const products = () => getCollection('products', DEMO_PRODUCTS);
 
 const forbidden = () =>
     HttpResponse.json({ detail: 'You do not have permission to perform this action.' }, { status: 403 });
-const badRequest = (field, message) => HttpResponse.json({ [field]: [message] }, { status: 400 });
+const badRequest = (field: string, message: string) => HttpResponse.json({ [field]: [message] }, { status: 400 });
 
 // ---- Roles and stages ----
 
-const roleOf = (user) => {
+const roleOf = (user: DemoUser | null): WorkerRole | null => {
     const groups = user?.profile?.groups || [];
     if (groups.includes('Закрійник')) return 'cutter';
     if (groups.includes('Швачка') || groups.includes('Швея')) return 'sewer';
@@ -46,22 +58,23 @@ const roleOf = (user) => {
 };
 
 // statuses in which each role works on an order, and the status "Завершити роботу" sends
-const STAGES = {
+const STAGES: Record<WorkerRole, { statuses: ProductionStatus[]; finish: ProductionStatus }> = {
     cutter: { statuses: ['AWAITING_CUTTING', 'ON_CUT'], finish: 'AWAITING_SEWING' },
     sewer: { statuses: ['AWAITING_SEWING', 'ON_SEWING'], finish: 'AWAITING_PACKAGING' },
     packer: { statuses: ['AWAITING_PACKAGING', 'ON_PACKAGING'], finish: 'SHIPMENT_READY' },
 };
 
-const isStageWorker = (order, user, role) => role && order[`${role}_id`] === user.id && STAGES[role].statuses.includes(order.status);
+const isStageWorker = (order: ManufacturingOrder, user: DemoUser | null, role: WorkerRole | null): role is WorkerRole =>
+    !!role && order[`${role}_id`] === user!.id && STAGES[role].statuses.includes(order.status);
 
 // ---- Response building ----
 
-const workplace = (id) => {
+const workplace = (id: number | null) => {
     const found = DEMO_WORKPLACES.find((w) => w.id === id);
     return found ? { id: found.id, name: found.name, scanner_id: found.scanner_id, employee: { ...found.employee } } : null;
 };
 
-const findVariant = (variantId) => {
+const findVariant = (variantId: unknown) => {
     for (const product of products()) {
         const variant = product.types.find((tp) => tp.id === Number(variantId));
         if (variant) return { product, variant };
@@ -69,10 +82,10 @@ const findVariant = (variantId) => {
     return null;
 };
 
-const fabricById = (id) => fabrics().find((f) => f.id === id) || null;
+const fabricById = (id: number): Fabric | null => fabrics().find((f) => f.id === id) || null;
 
 // Barcode label printed for every order: a Code 128-looking SVG (the demo does not encode a real symbology).
-const barcodeUrl = (order) => {
+const barcodeUrl = (order: ManufacturingOrder) => {
     const value = `MFG-${String(order.id).padStart(6, '0')}`;
     let x = 10;
     let bars = '';
@@ -92,9 +105,9 @@ const barcodeUrl = (order) => {
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };
 
-const sizeLabel = (size) => (size ? `${size.width}×${size.length}` : '');
+const sizeLabel = (size: { width: number; length: number } | undefined) => (size ? `${size.width}×${size.length}` : '');
 
-const toResponse = (order) => {
+const toResponse = (order: ManufacturingOrder) => {
     const { order_id, cutter_id, sewer_id, packer_id, kit, warehouse_item, costs, ...rest } = order;
 
     let warehouseItem = null;
@@ -148,14 +161,14 @@ const toResponse = (order) => {
 const nextHistoryId = () => orders().reduce((max, o) => Math.max(max, ...o.history.map((h) => h.id)), 0) + 1;
 const nextCostId = () => orders().reduce((max, o) => Math.max(max, ...o.costs.map((c) => c.id)), 0) + 1;
 
-const addHistory = (order, text) => {
+const addHistory = (order: ManufacturingOrder, text: string) => {
     const created = toIso(new Date());
     order.history.unshift({ id: nextHistoryId(), created, text: historyText(order.order_id, created, text) });
 };
 
 /** Guard for "Завершити роботу": what is still undone; texts match the Order page popup. */
-const finishBlocker = (order, role) => {
-    const notDone = (field) => (order.kit?.component ?? []).filter((c) => !c[field]).map((c) => c.name);
+const finishBlocker = (order: ManufacturingOrder, role: WorkerRole) => {
+    const notDone = (field: 'is_sewn' | 'is_packed') => (order.kit?.component ?? []).filter((c) => !c[field]).map((c) => c.name);
     if (role === 'cutter') {
         return order.costs.length ? null : t('Спочатку покроїть тканину: натисніть «Вибір тканини» та внесіть довжину крою.');
     }
@@ -172,7 +185,7 @@ const finishBlocker = (order, role) => {
 };
 
 /** "Завершити роботу": the order goes to the next stage's queue and is handed over to its worker. */
-const finishStage = (order, role) => {
+const finishStage = (order: ManufacturingOrder, role: WorkerRole) => {
     if (role === 'cutter') {
         order.status = 'AWAITING_SEWING';
         addHistory(order, HISTORY.awaitingSewing);
@@ -191,21 +204,21 @@ const finishStage = (order, role) => {
     }
 };
 
-const recountFabricRemainders = (fabric, rolls) => {
+const recountFabricRemainders = (fabric: Fabric, rolls: FabricRoll[]) => {
     const newRolls = rolls.filter((r) => r.status === 'NEW');
     fabric.opened_length_remainder = rolls.filter((r) => r.status === 'OPENED').reduce((s, r) => s + r.current_length, 0);
     fabric.new_fabricrolls_remainder = newRolls.length;
     fabric.new_length_remainder = newRolls.reduce((s, r) => s + r.current_length, 0);
 };
 
-const matchesSearch = (order, search) => {
+const matchesSearch = (order: ManufacturingOrder, search: string) => {
     const found = order.warehouse_item ? findVariant(order.warehouse_item.id) : null;
     return [order.id, order.order_id, order.kit?.name, found?.product.name, order.comment]
         .filter(isSet)
         .some((v) => `${v} ${localizeCatalogText(String(v))}`.toLowerCase().includes(search));
 };
 
-const pageUrl = (request, page) => {
+const pageUrl = (request: Request, page: number) => {
     const url = new URL(request.url);
     url.searchParams.set('page', String(page));
     return url.toString();
@@ -216,7 +229,7 @@ export const manufacturingHandlers = [
         const q = new URL(request.url).searchParams;
         const status = q.get('status');
         const userId = q.get('user');
-        const search = isSet(q.get('search')) ? q.get('search').trim().toLowerCase() : '';
+        const search = isSet(q.get('search')) ? q.get('search')!.trim().toLowerCase() : '';
         const onlyKit = q.get('only_kit') === 'true'
             // cutters, sewers and packers' kit queue only ever deal with kits
             || ['for_cutter', 'for_sewer', 'for_packer'].some((key) => q.get(key) === 'true');
@@ -253,7 +266,7 @@ export const manufacturingHandlers = [
         const role = roleOf(user);
         if (!isStageWorker(order, user, role)) return forbidden();
 
-        const payload = await request.json();
+        const payload = await jsonBody<ManufacturingPatch>(request);
 
         if (isSet(payload.status)) {
             if (payload.status !== STAGES[role].finish) {
@@ -265,19 +278,21 @@ export const manufacturingHandlers = [
             // the CRM sees the item's production status, and the order once all its items are ready
             syncProduction(order);
         } else if (Array.isArray(payload.component)) {
-            if (!order.kit) return badRequest('component', t('Замовлення не містить комплекту.'));
+            const { kit } = order;
+            if (!kit) return badRequest('component', t('Замовлення не містить комплекту.'));
             const field = role === 'sewer' ? 'is_sewn' : role === 'packer' ? 'is_packed' : null;
             if (!field) return forbidden();
 
             payload.component.forEach((item) => {
-                const component = order.kit.component.find((c) => c.id === Number(item.id));
-                if (!component || typeof item[field] !== 'boolean') return;
-                if (item[field] && !component[field]) {
+                const component = kit.component.find((c) => c.id === Number(item.id));
+                const value = item[field];
+                if (!component || typeof value !== 'boolean') return;
+                if (value && !component[field]) {
                     addHistory(order, field === 'is_sewn'
                         ? HISTORY.componentSewn(component.name)
                         : HISTORY.componentPacked(component.name));
                 }
-                component[field] = item[field];
+                component[field] = value;
             });
         } else if (payload.warehouse_item) {
             const item = order.warehouse_item;
@@ -285,12 +300,13 @@ export const manufacturingHandlers = [
                 return badRequest('warehouse_item', t('Товар не належить до цього замовлення.'));
             }
 
-            if (payload.warehouse_item.unit != null) {
+            const picked = payload.warehouse_item;
+            if (picked.unit != null) {
                 if (item.cell) return badRequest('warehouse_item', t('Товар вже взято зі складу.'));
 
                 const found = findVariant(item.id);
-                const unit = found?.variant.units.find((u) => u.id === Number(payload.warehouse_item.unit));
-                if (!unit || unit.cell.id !== Number(payload.warehouse_item.cell) || unit.current_quantity < 1) {
+                const unit = found?.variant.units.find((u) => u.id === Number(picked.unit));
+                if (!found || !unit || unit.cell.id !== Number(picked.cell) || unit.current_quantity < 1) {
                     return badRequest('warehouse_item', t('У вибраній комірці немає цього товару.'));
                 }
 
@@ -303,12 +319,12 @@ export const manufacturingHandlers = [
 
                 item.cell = structuredClone(unit.cell);
                 item.unit_id = unit.id;
-            } else if (typeof payload.warehouse_item.is_packed === 'boolean') {
+            } else if (typeof picked.is_packed === 'boolean') {
                 if (!item.cell) return badRequest('warehouse_item', t('Спочатку оберіть товар на складі.'));
-                if (payload.warehouse_item.is_packed && !item.is_packed) {
+                if (picked.is_packed && !item.is_packed) {
                     addHistory(order, HISTORY.itemPacked(findVariant(item.id)?.product.name ?? ''));
                 }
-                item.is_packed = payload.warehouse_item.is_packed;
+                item.is_packed = picked.is_packed;
             }
         }
 
@@ -331,19 +347,20 @@ export const manufacturingHandlers = [
     })),
 
     http.post(`${API}/production/costs/`, withAuth(async ({ request }) => {
-        const payload = await request.json();
+        const payload = await jsonBody<{ manufacturing?: unknown; fabric_roll?: unknown; used_length?: unknown }>(request);
         const order = orders().find((o) => o.id === Number(payload.manufacturing));
         if (!order) return badRequest('manufacturing', t('Замовлення не знайдено.'));
 
         const user = getRequestUser(request);
         if (!order.kit || !isStageWorker(order, user, roleOf(user)) || roleOf(user) !== 'cutter') return forbidden();
 
-        const rollsByFabric = fabricRolls();
+        // fabric id -> rolls; Object.keys gives the ids as text, which index it the same way
+        const rollsByFabric = fabricRolls() as Record<string, FabricRoll[]>;
         const fabricId = Object.keys(rollsByFabric)
             .find((id) => rollsByFabric[id].some((r) => r.id === Number(payload.fabric_roll)));
         if (!fabricId) return badRequest('fabric_roll', t('Рулон не знайдено.'));
 
-        const roll = rollsByFabric[fabricId].find((r) => r.id === Number(payload.fabric_roll));
+        const roll = rollsByFabric[fabricId].find((r) => r.id === Number(payload.fabric_roll))!;
         const usedLength = Number(payload.used_length);
         if (!Number.isFinite(usedLength) || usedLength <= 0 || usedLength > roll.current_length) {
             return badRequest('used_length', t('Не доступна довжина рулона, доступно {{current_length}}м', {current_length: roll.current_length}));
@@ -363,7 +380,7 @@ export const manufacturingHandlers = [
         const cost = {
             id: nextCostId(),
             used_length: usedLength,
-            cutter_id: user.id,
+            cutter_id: user!.id,
             fabric_id: Number(fabricId),
             fabric_roll_id: roll.id,
         };
@@ -374,7 +391,7 @@ export const manufacturingHandlers = [
         return HttpResponse.json({
             id: cost.id,
             used_length: cost.used_length,
-            cutter: user.id,
+            cutter: user!.id,
             manufacturing: order.id,
             fabric_roll: roll.id,
         }, { status: 201 });

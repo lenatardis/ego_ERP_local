@@ -1,10 +1,24 @@
 import { http, HttpResponse } from 'msw';
-import { API, withAuth, isSet, toBoolOrUndefined, paginate, notFound, getRequestUser } from './utils';
+import { API, withAuth, isSet, toBoolOrUndefined, paginate, notFound, getRequestUser, jsonBody } from './utils';
 import { getCollection, saveCollection, getSharedCollection, saveSharedCollection, nextId } from '../db';
 import { C, col } from './calculatorTemplates';
 import { DEMO_PRODUCTS } from '../data/products';
 import { DEMO_PRICELISTS, PRICE_COUNT_KEYS } from '../data/pricelists';
-import { DEMO_PRICES, DEMO_COST_PRICES, ARRIVAL_COSTS, ownerKey } from '../data/prices';
+import { DEMO_PRICES, DEMO_COST_PRICES, ARRIVAL_COSTS, ownerKey, type ArrivalCost, type CostPrice } from '../data/prices';
+import type { Price, PriceOwner, Pricelist } from '../shared/types';
+
+/** A row of Нові ціни: a catalog record a price can belong to. */
+interface OwnerRow {
+    id: number;
+    type: string;
+    name: string;
+    size: string;
+    fabric_type: string;
+    color: string | null;
+}
+
+/** A price / cost price payload: the owner field (`kit_template: 5`, …) and the values, as the page sends them. */
+type PricePayload = Partial<Record<PriceOwner, unknown>> & Record<string, unknown>;
 import { localizeCatalogText } from '../shared/catalog/en';
 
 // Response shapes follow the original API, as consumed by NewPrices.jsx:
@@ -23,7 +37,7 @@ import { localizeCatalogText } from '../shared/catalog/en';
 // here. auto_calculation is the total cost: raw material (unit cost × quantity) + labor + packaging;
 // without a cost price item it is the raw material unit cost from the last arrival, and without
 // arrivals there is none (the page shows "Немає даних"). Only non-deleted pricelists count.
-// Changes are persisted in the visitor's browser (src/mocks/db.js).
+// Changes are persisted in the visitor's browser (src/mocks/db.ts).
 // Prices and pricelists are shared with the CRM demo (2026-11-26, workspace CLAUDE.md step 11): the ERP owns and edits
 // them, the CRM prices its calculator / storage popup from them, so they live in the shared store and are re-read on
 // every request. Cost prices stay ERP-private.
@@ -32,25 +46,26 @@ const PRICES = 'prices';
 const COST_PRICES = 'costPrices';
 const PAGE_SIZE = 25;
 
-// The three late kit prices (LATE_PRICE_IDS, shared/catalog/prices.js) are part of DEMO_PRICES, so the shared store
+// The three late kit prices (LATE_PRICE_IDS, shared/catalog/prices.ts) are part of DEMO_PRICES, so the shared store
 // starts with them; the ERP-private copy they used to be added to (marker `latePricesAdded`) is no longer read.
-const prices = () => getSharedCollection(PRICES, DEMO_PRICES);
-const savePrices = (list) => saveSharedCollection(PRICES, list);
-const costPrices = () => getCollection(COST_PRICES, DEMO_COST_PRICES);
+const prices = (): Price[] => getSharedCollection(PRICES, DEMO_PRICES);
+const savePrices = (list: Price[]) => saveSharedCollection(PRICES, list);
+const costPrices = (): CostPrice[] => getCollection(COST_PRICES, DEMO_COST_PRICES);
 const products = () => getCollection('products', DEMO_PRODUCTS);
-const pricelists = () => getSharedCollection('pricelists', DEMO_PRICELISTS);
+const pricelists = (): Pricelist[] => getSharedCollection('pricelists', DEMO_PRICELISTS);
 
 const activePricelistIds = () => new Set(pricelists().filter((pl) => !pl.deleted_at).map((pl) => pl.id));
 
-const newestFirst = (a, b) => b.created.localeCompare(a.created) || b.id - a.id;
-const named = (record) => record?.name ?? '';
-const fabricTypeName = (id) => col(C.productTypes).find((t) => t.id === id)?.type ?? '';
-const componentTypeName = (id) => named(col(C.componentTypes).find((t) => t.id === id));
+const newestFirst = (a: { created: string; id: number }, b: { created: string; id: number }) => b.created.localeCompare(a.created) || b.id - a.id;
+const named = (record: { name: string } | null | undefined) => record?.name ?? '';
+const fabricTypeName = (id: number) => col(C.productTypes).find((t) => t.id === id)?.type ?? '';
+const componentTypeName = (id: number) => named(col(C.componentTypes).find((t) => t.id === id));
 
-const activeTemplates = (name) => col(name).filter((t) => !t.deleted_at).sort(newestFirst);
+type TemplateList = 'kitTemplates' | 'kitOptionTemplates' | 'componentTemplates' | 'componentOptionTemplates';
+const activeTemplates = <K extends TemplateList>(name: K) => col(name).filter((t) => !t.deleted_at).sort(newestFirst);
 
 // owner field (as in the API payloads) -> list flag and the rows it lists, newest first
-const OWNERS = {
+const OWNERS: Record<PriceOwner, { flag: string; rows: () => OwnerRow[] }> = {
     warehouse_item_type: {
         flag: 'is_warehouse_item_type',
         rows: () => [...products()]
@@ -110,20 +125,20 @@ const OWNERS = {
     },
 };
 
-const findOwnerRow = (owner, id) => OWNERS[owner]?.rows().find((row) => row.id === Number(id)) ?? null;
+const findOwnerRow = (owner: PriceOwner, id: number) => OWNERS[owner]?.rows().find((row) => row.id === Number(id)) ?? null;
 
 /** The owner field present in a payload ({ kit_template: 5, ... } -> ['kit_template', 5]), or null. */
-const ownerFromPayload = (payload) => {
+const ownerFromPayload = (payload: PricePayload): [PriceOwner, number] | null => {
     const owner = PRICE_COUNT_KEYS.find((key) => isSet(payload[key]));
     return owner ? [owner, Number(payload[owner])] : null;
 };
 
 /** Prices of an owner in non-deleted pricelists. */
-const ownerPrices = (owner, id, activeIds = activePricelistIds()) =>
+const ownerPrices = (owner: PriceOwner, id: number, activeIds = activePricelistIds()) =>
     prices().filter((p) => p.owner === owner && p.owner_id === id && activeIds.has(p.prices_list_id));
 
 /** Pricelist.jsx "price_count": prices of the pricelist per owner kind (deleted owners not counted). */
-export const priceCountFor = (pricelistId) => {
+export const priceCountFor = (pricelistId: number) => {
     const listed = prices().filter((p) => p.prices_list_id === pricelistId);
     return Object.fromEntries(PRICE_COUNT_KEYS.map((owner) => {
         const ids = new Set(OWNERS[owner].rows().map((row) => row.id));
@@ -133,10 +148,10 @@ export const priceCountFor = (pricelistId) => {
 
 // ---- Cost prices ----
 
-const uah = (n) => Number(n ?? 0).toFixed(2);
-const usd = (n) => Number(n ?? 0).toFixed(4);
+const uah = (n: unknown) => Number(n ?? 0).toFixed(2);
+const usd = (n: unknown) => Number(n ?? 0).toFixed(4);
 
-const serializeCostItem = (item) => ({
+const serializeCostItem = (item: CostPrice) => ({
     id: item.id,
     [item.owner]: item.owner_id,
     material: item.material,
@@ -151,18 +166,18 @@ const serializeCostItem = (item) => ({
     manager: item.manager_id,
 });
 
-const autoCalculation = (arrival, item) => {
+const autoCalculation = (arrival: ArrivalCost | null, item: CostPrice | null) => {
     if (!arrival) return null;
     if (!item) return { uah: uah(arrival.uah), usd: uah(arrival.usd) };
     const qty = Number(item.raw_material_quantity) || 0;
-    const total = (unit, labor, packaging) => (Number(unit) || 0) * qty + (Number(labor) || 0) + (Number(packaging) || 0);
+    const total = (unit: number, labor: number, packaging: number) => (Number(unit) || 0) * qty + (Number(labor) || 0) + (Number(packaging) || 0);
     return {
         uah: uah(total(item.raw_material_unit_cost_price_uah, item.labor_cost_price_uah, item.packaging_cost_price_uah)),
         usd: uah(total(item.raw_material_unit_cost_price_usd, item.labor_cost_price_usd, item.packaging_cost_price_usd)),
     };
 };
 
-const serializeCostPrice = (owner, id) => {
+const serializeCostPrice = (owner: PriceOwner, id: number) => {
     const arrival = ARRIVAL_COSTS[ownerKey(owner, id)] ?? null;
     const item = costPrices().find((c) => c.owner === owner && c.owner_id === id) ?? null;
     return {
@@ -181,11 +196,11 @@ const COST_NUMBER_FIELDS = [
     'labor_cost_price_usd',
     'packaging_cost_price_uah',
     'packaging_cost_price_usd',
-];
+] as const;
 
 /** Field errors in the DRF format, or null when the cost price fields that were sent are valid. */
-const validateCostFields = (payload) => {
-    const errors = {};
+const validateCostFields = (payload: PricePayload) => {
+    const errors: Record<string, string[]> = {};
     COST_NUMBER_FIELDS.forEach((field) => {
         if (payload[field] === undefined) return;
         const n = Number(payload[field]);
@@ -195,7 +210,7 @@ const validateCostFields = (payload) => {
     return Object.keys(errors).length ? errors : null;
 };
 
-const applyCostFields = (item, payload) => {
+const applyCostFields = (item: CostPrice, payload: PricePayload) => {
     COST_NUMBER_FIELDS.forEach((field) => {
         if (payload[field] !== undefined) item[field] = Number(payload[field]);
     });
@@ -204,7 +219,7 @@ const applyCostFields = (item, payload) => {
 
 // ---- Prices ----
 
-const serializePrice = (price) => {
+const serializePrice = (price: Price) => {
     const pl = pricelists().find((p) => p.id === price.prices_list_id);
     return {
         id: price.id,
@@ -218,19 +233,19 @@ const serializePrice = (price) => {
 };
 
 /** Validated sell price as a "0.00" string, or null. */
-const parseSellPrice = (v) => {
+const parseSellPrice = (v: unknown) => {
     const n = Number(v);
     return isSet(v) && Number.isFinite(n) && n >= 0 ? n.toFixed(2) : null;
 };
 
-const badRequest = (data) => HttpResponse.json(data, { status: 400 });
+const badRequest = (data: Record<string, unknown>) => HttpResponse.json(data, { status: 400 });
 
 export const priceHandlers = [
     http.get(`${API}/warehouses/prices/items/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const owner = Object.keys(OWNERS).find((key) => q.get(OWNERS[key].flag) === 'true') ?? 'warehouse_item_type';
+        const owner = (Object.keys(OWNERS) as PriceOwner[]).find((key) => q.get(OWNERS[key].flag) === 'true') ?? 'warehouse_item_type';
         // case-sensitive like the original backend (NewPrices.jsx retries with the first letter's case toggled)
-        const name = isSet(q.get('name')) ? q.get('name').trim() : '';
+        const name = isSet(q.get('name')) ? q.get('name')!.trim() : '';
         const hasPrice = toBoolOrUndefined(q.get('has_price'));
         const pricesListId = isSet(q.get('prices_list_id')) ? Number(q.get('prices_list_id')) : null;
         const activeIds = activePricelistIds();
@@ -265,8 +280,8 @@ export const priceHandlers = [
     })),
 
     http.post(`${API}/warehouses/prices/`, withAuth(async ({ request }) => {
-        const payload = await request.json();
-        const errors = {};
+        const payload = await jsonBody<PricePayload>(request);
+        const errors: Record<string, string[]> = {};
         const ownerRef = ownerFromPayload(payload);
         const sellPrice = parseSellPrice(payload.sell_price);
         const plId = Number(payload.prices_list);
@@ -275,21 +290,22 @@ export const priceHandlers = [
         if (!activePricelistIds().has(plId)) errors.prices_list = [`Invalid pk "${payload.prices_list}" - object does not exist.`];
         if (sellPrice == null) errors.sell_price = ['A valid number is required.'];
         if (!Object.keys(errors).length) {
-            const [owner, ownerId] = ownerRef;
+            const [owner, ownerId] = ownerRef!;
             if (prices().some((p) => p.owner === owner && p.owner_id === ownerId && p.prices_list_id === plId)) {
                 errors.non_field_errors = ['The item already has a price in this pricelist.'];
             }
         }
         if (Object.keys(errors).length) return badRequest(errors);
 
-        const [owner, ownerId] = ownerRef;
+        // no errors: the owner and the sell price are valid
+        const [owner, ownerId] = ownerRef!;
         const list = prices();
-        const price = {
+        const price: Price = {
             id: nextId(list),
             owner,
             owner_id: ownerId,
             prices_list_id: plId,
-            price: sellPrice,
+            price: sellPrice!,
             manager_id: getRequestUser(request)?.id ?? null,
         };
         list.push(price);
@@ -303,7 +319,7 @@ export const priceHandlers = [
         const price = list.find((p) => p.id === Number(params.id));
         if (!price) return notFound();
 
-        const payload = await request.json();
+        const payload = await jsonBody<PricePayload>(request);
         if (payload.sell_price !== undefined) {
             const sellPrice = parseSellPrice(payload.sell_price);
             if (sellPrice == null) return badRequest({ sell_price: ['A valid number is required.'] });
@@ -333,7 +349,7 @@ export const priceHandlers = [
     })),
 
     http.post(`${API}/production/cost_prices/`, withAuth(async ({ request }) => {
-        const payload = await request.json();
+        const payload = await jsonBody<PricePayload>(request);
         const ownerRef = ownerFromPayload(payload);
         if (!ownerRef || !findOwnerRow(...ownerRef)) {
             return badRequest({ non_field_errors: ['Cost price must belong to an existing item.'] });
@@ -346,15 +362,15 @@ export const priceHandlers = [
         if (errors) return badRequest(errors);
 
         const arrival = ARRIVAL_COSTS[ownerKey(owner, ownerId)];
-        const item = {
+        const item: CostPrice = {
             id: nextId(costPrices()),
             owner,
             owner_id: ownerId,
-            material: arrival?.material ?? findOwnerRow(owner, ownerId).name,
+            material: arrival?.material ?? findOwnerRow(owner, ownerId)!.name,
             // not sent while there are no arrivals ("Немає даних"): the backend stores 0
-            ...Object.fromEntries(COST_NUMBER_FIELDS.map((field) => [field, 0])),
+            ...(Object.fromEntries(COST_NUMBER_FIELDS.map((field) => [field, 0])) as Record<typeof COST_NUMBER_FIELDS[number], number>),
             exchange_rate: null,
-            manager_id: payload.manager ?? getRequestUser(request)?.id ?? null,
+            manager_id: (payload.manager as number | undefined) ?? getRequestUser(request)?.id ?? null,
         };
         applyCostFields(item, payload);
         costPrices().push(item);
@@ -367,12 +383,12 @@ export const priceHandlers = [
         const item = costPrices().find((c) => c.id === Number(params.id));
         if (!item) return notFound();
 
-        const payload = await request.json();
+        const payload = await jsonBody<PricePayload>(request);
         const errors = validateCostFields(payload);
         if (errors) return badRequest(errors);
 
         applyCostFields(item, payload);
-        if (payload.manager != null) item.manager_id = payload.manager;
+        if (payload.manager != null) item.manager_id = payload.manager as number;
         saveCollection(COST_PRICES);
 
         return HttpResponse.json(serializeCostItem(item));

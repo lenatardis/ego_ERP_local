@@ -1,11 +1,19 @@
 import { http, HttpResponse } from 'msw';
-import { API, withAuth, isSet, toNumberOrNull, toBoolOrUndefined, notFound } from './utils';
+import { API, withAuth, isSet, toNumberOrNull, toBoolOrUndefined, notFound, jsonBody } from './utils';
 import { getCollection, saveCollection } from '../db';
 import { DEMO_PRIVAT_ACCOUNTS, DEMO_PRIVAT_PAYMENTS, CUSTOMER_CONTACT_URL } from '../data/privatPayments';
 import {
     linkedBillIds, linkedBillOf, loadCrmOrderViews, loadSharedBills, loadSharedOrders, saveSharedBills, saveSharedOrders,
-    updatePaidStatus,
+    updatePaidStatus, type CrmOrderView,
 } from '../data/crmShared';
+import type { PrivatPayment } from '../shared/seed';
+import type { IsoDateTime, PaymentBill } from '../shared/types';
+
+/** The shared bills and the ERP's view of the shared orders, read once per request. */
+interface Shared {
+    bills: PaymentBill[];
+    orders: Map<number, CrmOrderView>;
+}
 import { localizeAssignment } from '../localize';
 
 // Response shapes follow the original API, as consumed by PaymentForOrders.jsx and PrivatPaymentInfo.jsx:
@@ -15,8 +23,8 @@ import { localizeAssignment } from '../localize';
 //   PATCH /accounting/private/:id/               -> { payment_bill } links the payment to a CRM bill
 //   GET   /accounting/payment_bill/coincidence   -> CRM orders whose open bills may match a payment
 // Accounts, bills and orders are stored by id and expanded here. Statement lines are ERP-private; bills, orders and
-// customers are shared with the CRM demo and re-read on every request (see ../data/crmShared.js).
-// Changes are persisted in the visitor's browser (see src/mocks/db.js).
+// customers are shared with the CRM demo and re-read on every request (see ../data/crmShared.ts).
+// Changes are persisted in the visitor's browser (see src/mocks/db.ts).
 
 const COLLECTION = 'privatPayments';
 const PAGE_SIZE = 25;
@@ -27,39 +35,38 @@ const AMOUNT_RANGE = 100;
 const SIGNIFICANCE = { name_significance: 0.5, date_significance: 0.2, amount_significance: 0.3 };
 const MAX_MATCHED_ORDERS = 10;
 
-const payments = () => getCollection(COLLECTION, DEMO_PRIVAT_PAYMENTS);
+const payments = (): PrivatPayment[] => getCollection(COLLECTION, DEMO_PRIVAT_PAYMENTS);
 
-const findPayment = (id) => payments().find((p) => p.id === Number(id));
-const findAccount = (id) => DEMO_PRIVAT_ACCOUNTS.find((a) => a.id === id);
+const findPayment = (id: unknown) => payments().find((p) => p.id === Number(id));
+const findAccount = (id: number) => DEMO_PRIVAT_ACCOUNTS.find((a) => a.id === id);
 
-/** The shared bills and the ERP's view of the shared orders, read once per request. */
-const loadShared = () => ({ bills: loadSharedBills(), orders: loadCrmOrderViews() });
-const findBill = (shared, id) => shared.bills.find((b) => b.id === Number(id));
+const loadShared = (): Shared => ({ bills: loadSharedBills(), orders: loadCrmOrderViews() });
+const findBill = (shared: Shared, id: unknown) => shared.bills.find((b) => b.id === Number(id));
 
-const pad = (n) => String(n).padStart(2, '0');
-const toDDMMYYYY = (iso) => {
+const pad = (n: number) => String(n).padStart(2, '0');
+const toDDMMYYYY = (iso: IsoDateTime) => {
     const [y, m, d] = iso.slice(0, 10).split('-');
     return `${d}.${m}.${y}`;
 };
-const toDDMMYYYYHHMM = (iso) => {
+const toDDMMYYYYHHMM = (iso: IsoDateTime | null) => {
     // a bill made in the CRM has no date until the manager sets one
     if (!iso) return null;
     const d = new Date(iso);
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 /** "dd.mm.yyyy" -> "yyyy-mm-dd", or null */
-const fromDDMMYYYY = (s) => {
+const fromDDMMYYYY = (s: string | undefined) => {
     const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(String(s ?? '').trim());
     return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 };
 
 /** The CRM order a payment is linked to (through its bill), or null. */
-const linkedOrder = (shared, payment) => {
+const linkedOrder = (shared: Shared, payment: PrivatPayment) => {
     const bill = linkedBillOf(payment, shared.bills);
     return bill ? shared.orders.get(bill.order_id) ?? null : null;
 };
 
-const toRow = (shared, payment) => {
+const toRow = (shared: Shared, payment: PrivatPayment) => {
     const order = linkedOrder(shared, payment);
     return {
         id: payment.id,
@@ -81,7 +88,7 @@ const toRow = (shared, payment) => {
     };
 };
 
-const toDetail = (shared, { account_id, payment_bill_id, ...payment }) => {
+const toDetail = (shared: Shared, { account_id, payment_bill_id, ...payment }: PrivatPayment) => {
     const account = findAccount(account_id);
     const bill = linkedBillOf({ payment_bill_id, ...payment }, shared.bills);
     return {
@@ -103,22 +110,34 @@ const toDetail = (shared, { account_id, payment_bill_id, ...payment }) => {
     };
 };
 
-const includesCI = (value, needle) => String(value ?? '').toLowerCase().includes(needle);
+const includesCI = (value: unknown, needle: string) => String(value ?? '').toLowerCase().includes(needle);
 
 // --- coincidence --------------------------------------------------------------------------------
 
-const nameScore = (customer, payment) => {
+const nameScore = (customer: string, payment: PrivatPayment) => {
     const haystack = `${payment.counterparty} ${payment.assignment}`.toLowerCase();
     const tokens = customer.toLowerCase().split(/\s+/).filter(Boolean);
     return tokens.length ? tokens.filter((t) => haystack.includes(t)).length / tokens.length : 0;
 };
 
-const findCoincidences = (shared, payment) => {
+/** A bill that may match a payment, as the coincidence endpoint lists it. */
+interface MatchedBill {
+    id: number;
+    type: PaymentBill['type'];
+    method: PaymentBill['method'];
+    status: PaymentBill['status'];
+    prepayment_amount: PaymentBill['prepayment_amount'];
+    prepayment_datetime: string | null;
+    receipt_url: string | null;
+    similarity: number;
+}
+
+const findCoincidences = (shared: Shared, payment: PrivatPayment) => {
     const linked = linkedBillIds(payments(), shared.bills);
     const paidAt = new Date(payment.datetime).getTime();
     const amount = Number(payment.amount);
 
-    const byOrder = new Map();
+    const byOrder = new Map<number, MatchedBill[]>();
     shared.bills.forEach((bill) => {
         if (bill.status === 'PAID' || linked.has(bill.id)) return;
         const order = shared.orders.get(bill.order_id);
@@ -139,7 +158,7 @@ const findCoincidences = (shared, payment) => {
             SIGNIFICANCE.amount_significance * sum
         ));
         if (!byOrder.has(order.id)) byOrder.set(order.id, []);
-        byOrder.get(order.id).push({
+        byOrder.get(order.id)!.push({
             id: bill.id,
             type: bill.type,
             method: bill.method,
@@ -153,7 +172,8 @@ const findCoincidences = (shared, payment) => {
 
     return [...byOrder.entries()]
         .map(([orderId, matched]) => {
-            const order = shared.orders.get(orderId);
+            // orders with matched bills were found in shared.orders
+            const order = shared.orders.get(orderId)!;
             const orderBills = shared.bills.filter((b) => b.order_id === orderId);
             const paidCount = orderBills.filter((b) => b.status === 'PAID').length;
             return {
@@ -168,7 +188,7 @@ const findCoincidences = (shared, payment) => {
         .slice(0, MAX_MATCHED_ORDERS);
 };
 
-const badRequest = (detail) => HttpResponse.json(detail, { status: 400 });
+const badRequest = (detail: Record<string, unknown>) => HttpResponse.json(detail, { status: 400 });
 
 export const privatPaymentHandlers = [
     http.get(`${API}/accounting/private/accounts`, withAuth(() =>
@@ -179,7 +199,7 @@ export const privatPaymentHandlers = [
 
     http.get(`${API}/accounting/private`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const text = (key) => (isSet(q.get(key)) ? q.get(key).trim().toLowerCase() : '');
+        const text = (key: string) => (isSet(q.get(key)) ? q.get(key)!.trim().toLowerCase() : '');
 
         const search = text('search');
         const counterparty = text('counterparty');
@@ -231,12 +251,12 @@ export const privatPaymentHandlers = [
     })),
 
     // links the payment to a CRM bill: the bill becomes paid by this payment, and its order is paid once all its
-    // bills are (the CRM's rule, ../data/crmShared.js updatePaidStatus)
+    // bills are (the CRM's rule, ../data/crmShared.ts updatePaidStatus)
     http.patch(`${API}/accounting/private/:id/`, withAuth(async ({ request, params }) => {
         const payment = findPayment(params.id);
         if (!payment) return notFound();
 
-        const { payment_bill: billId } = await request.json();
+        const { payment_bill: billId } = await jsonBody<{ payment_bill?: unknown }>(request);
         const shared = loadShared();
         const bill = findBill(shared, billId);
         if (!bill) return badRequest({ payment_bill: [`Invalid pk "${billId}" - object does not exist.`] });

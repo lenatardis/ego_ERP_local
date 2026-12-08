@@ -1,5 +1,5 @@
-import { http, HttpResponse } from 'msw';
-import { API, AUTH_API, withAuth, isSet, toBoolOrUndefined, paginate, notFound, imageFileToUrl } from './utils';
+import { http, HttpResponse, type JsonBodyType } from 'msw';
+import { API, AUTH_API, withAuth, isSet, toBoolOrUndefined, paginate, notFound, imageFileToUrl, jsonBody } from './utils';
 import { getCollection, saveCollection, nextId } from '../db';
 import {
     DEMO_PRODUCT_TYPES,
@@ -10,6 +10,15 @@ import {
     DEMO_COMPONENT_TEMPLATES,
     DEMO_KIT_SIZES,
     DEMO_KIT_TEMPLATES,
+    type ComponentOptionTemplate,
+    type ComponentTemplate,
+    type ComponentType,
+    type KitOptionTemplate,
+    type KitSize,
+    type KitTemplate,
+    type OptionPart,
+    type OptionPartType,
+    type ProductType,
 } from '../data/calculatorTemplates';
 import { toIso } from '../data/vendors';
 import { localizeCatalogText } from '../shared/catalog/en';
@@ -27,7 +36,7 @@ import { localizeCatalogText } from '../shared/catalog/en';
 //   /calculator/kit-templates/                      -> { kit_templates, ... }              POST/PATCH: FormData
 // Lists also carry total_count / total_pages / current_page and sort newest-created first.
 // Deletes are soft (deleted_at); related records keep pointing to a deleted record and receive it with its
-// deleted_at (the option pages hide deleted parts). Changes are persisted in the visitor's browser (src/mocks/db.js).
+// deleted_at (the option pages hide deleted parts). Changes are persisted in the visitor's browser (src/mocks/db.ts).
 
 // exported for the prices handler (Ціни lists kits / components / options with their prices)
 export const C = {
@@ -39,9 +48,26 @@ export const C = {
     componentTemplates: 'componentTemplates',
     kitSizes: 'kitSizes',
     kitTemplates: 'kitTemplates',
-};
+} as const;
 
-const SEEDS = {
+/** The record type of each template collection (fabric types are never created or deleted here). */
+interface TemplateRecords {
+    crmProductTypes: ProductType & { deleted_at?: null };
+    /** The seed has no `modified`; one created or edited here gets it. */
+    componentTypes: ComponentType & { modified?: string };
+    optionParts: OptionPart;
+    componentOptionTemplates: ComponentOptionTemplate;
+    kitOptionTemplates: KitOptionTemplate;
+    componentTemplates: ComponentTemplate;
+    kitSizes: KitSize;
+    kitTemplates: KitTemplate;
+}
+type CollectionName = keyof TemplateRecords;
+/** The collections edited through crud() (fabric types are read-only, option parts have their own handlers). */
+type EditableCollection = Exclude<CollectionName, 'crmProductTypes' | 'optionParts'>;
+type Errors = Record<string, string[]>;
+
+const SEEDS: { [K in CollectionName]: TemplateRecords[K][] } = {
     [C.productTypes]: DEMO_PRODUCT_TYPES,
     [C.componentTypes]: DEMO_COMPONENT_TYPES,
     [C.optionParts]: DEMO_OPTION_PARTS,
@@ -52,29 +78,31 @@ const SEEDS = {
     [C.kitTemplates]: DEMO_KIT_TEMPLATES,
 };
 
-export const col = (name) => getCollection(name, SEEDS[name]);
-const findIn = (name, id) => col(name).find((x) => x.id === Number(id));
-const findActiveIn = (name, id) => col(name).find((x) => x.id === Number(id) && !x.deleted_at);
+export const col = <K extends CollectionName>(name: K): TemplateRecords[K][] => getCollection(name, SEEDS[name]);
+const findIn = <K extends CollectionName>(name: K, id: unknown): TemplateRecords[K] | undefined =>
+    col(name).find((x) => x.id === Number(id));
+const findActiveIn = <K extends CollectionName>(name: K, id: unknown): TemplateRecords[K] | undefined =>
+    col(name).find((x) => x.id === Number(id) && !x.deleted_at);
 
-const PART_TYPES = ['component', 'kit'];
-const MONO_FABRIC_TYPES = ['A', 'B', 'AB'];
+const PART_TYPES: unknown[] = ['component', 'kit'];
+const MONO_FABRIC_TYPES: unknown[] = ['A', 'B', 'AB'];
 const MAX_NAME = 100;
 const MAX_SHORT = 10;
 
-const findPart = (id, type) => col(C.optionParts).find((p) => p.id === Number(id) && p.type === type);
-const nextPartId = (type) => nextId(col(C.optionParts).filter((p) => p.type === type));
+const findPart = (id: unknown, type: unknown) => col(C.optionParts).find((p) => p.id === Number(id) && p.type === type);
+const nextPartId = (type: unknown) => nextId(col(C.optionParts).filter((p) => p.type === type));
 
-const newestFirst = (a, b) => b.created.localeCompare(a.created) || b.id - a.id;
-const lower = (v) => (isSet(v) ? String(v).trim().toLowerCase() : '');
+const newestFirst = (a: { created: string; id: number }, b: { created: string; id: number }) => b.created.localeCompare(a.created) || b.id - a.id;
+const lower = (v: unknown) => (isSet(v) ? String(v).trim().toLowerCase() : '');
 // English version: catalog names match in English too ("double" finds Двоспальний)
-const includesText = (value, search) => String(localizeCatalogText(String(value ?? '')) + ' ' + String(value ?? '')).toLowerCase().includes(search);
-const toIds = (v) => (isSet(v) ? String(v).split(',').map(Number).filter(Number.isFinite) : []);
+const includesText = (value: unknown, search: string) => String(localizeCatalogText(String(value ?? '')) + ' ' + String(value ?? '')).toLowerCase().includes(search);
+const toIds = (v: string | null) => (isSet(v) ? String(v).split(',').map(Number).filter(Number.isFinite) : []);
 const now = () => toIso(new Date());
 
-const badRequest = (errors) => HttpResponse.json(errors, { status: 400 });
+const badRequest = (errors: Errors) => HttpResponse.json(errors, { status: 400 });
 const noContent = () => new HttpResponse(null, { status: 204 });
 
-const listResponse = (key, items, q, serialize) => {
+const listResponse = <T extends { created: string; id: number }>(key: string, items: T[], q: URLSearchParams, serialize: (item: T) => JsonBodyType) => {
     const { slice, totalPages, current } = paginate(items.sort(newestFirst), q.get('page'), q.get('page_size'));
     return HttpResponse.json({
         [key]: slice.map(serialize),
@@ -85,43 +113,43 @@ const listResponse = (key, items, q, serialize) => {
 };
 
 /** Shared list filters: is_deleted + text search on the given fields (query param name = field name). */
-const baseFilter = (q, textFields) => {
+const baseFilter = (q: URLSearchParams, textFields: string[]) => {
     const isDeleted = toBoolOrUndefined(q.get('is_deleted'));
     const texts = textFields.map((f) => [f, lower(q.get(f))]).filter(([, v]) => v);
-    return (item) => {
+    return (item: { deleted_at?: string | null }) => {
         if (isDeleted !== undefined && !!item.deleted_at !== isDeleted) return false;
-        return texts.every(([f, v]) => includesText(item[f], v));
+        return texts.every(([f, v]) => includesText((item as Record<string, unknown>)[f], v));
     };
 };
 
 // ---- validation (DRF error format { field: [message] }) ----
 
 const blank = ['This field may not be blank.'];
-const tooLong = (n) => [`Ensure this field has no more than ${n} characters.`];
-const missing = (v) => [`Invalid pk "${v}" - object does not exist.`];
+const tooLong = (n: number) => [`Ensure this field has no more than ${n} characters.`];
+const missing = (v: unknown) => [`Invalid pk "${v}" - object does not exist.`];
 
-const checkText = (errors, field, value, max, required = true) => {
+const checkText = (errors: Errors, field: string, value: unknown, max: number, required = true) => {
     const s = String(value ?? '').trim();
     if (required && !s) errors[field] = blank;
     else if (s.length > max) errors[field] = tooLong(max);
 };
 
-const checkRef = (errors, field, collection, id) => {
+const checkRef = (errors: Errors, field: string, collection: CollectionName, id: unknown) => {
     if (!findActiveIn(collection, id)) errors[field] = missing(id);
 };
 
-const checkParts = (errors, partIds, type) => {
-    const bad = partIds.find((id) => !findPart(id, type) || findPart(id, type).deleted_at);
+const checkParts = (errors: Errors, partIds: number[], type: OptionPartType) => {
+    const bad = partIds.find((id) => !findPart(id, type) || findPart(id, type)!.deleted_at);
     if (bad !== undefined) errors.part = missing(bad);
 };
 
-const result = (errors) => (Object.keys(errors).length ? errors : null);
+const result = (errors: Errors) => (Object.keys(errors).length ? errors : null);
 
 // ---- FormData helpers ----
 
-const fdText = (fd, key) => (fd.has(key) ? String(fd.get(key)) : undefined);
+const fdText = (fd: FormData, key: string) => (fd.has(key) ? String(fd.get(key)) : undefined);
 
-const fdIdList = (fd, key) => {
+const fdIdList = (fd: FormData, key: string) => {
     if (!fd.has(key)) return undefined;
     try {
         const arr = JSON.parse(String(fd.get(key)));
@@ -132,37 +160,40 @@ const fdIdList = (fd, key) => {
 };
 
 /** Reads an uploaded `image` file; undefined when the request did not send one (keep the old image). */
-const fdImage = async (fd) => {
+const fdImage = async (fd: FormData) => {
     const file = fd.get('image');
     return file instanceof File && file.size > 0 ? imageFileToUrl(file) : undefined;
 };
 
 // ---- serializers: related records are expanded from their ids ----
 
-const ref = (record, fields) => (record ? Object.fromEntries(['id', ...fields, 'deleted_at'].map((f) => [f, record[f]])) : null);
+const ref = (record: object | undefined, fields: string[]) => (record
+    ? Object.fromEntries(['id', ...fields, 'deleted_at'].map((f) => [f, (record as Record<string, unknown>)[f]]))
+    : null);
 
-const serializeProductTypeRef = (id) => ref(findIn(C.productTypes, id), ['type']);
-const serializeComponentType = (t) => ({ ...t });
-const serializePart = (p) => ({ id: p.id, name: p.name, type: p.type, created: p.created, deleted_at: p.deleted_at });
-const expandParts = (ids, type) => ids.map((id) => findPart(id, type)).filter(Boolean).map(serializePart);
+const serializeProductTypeRef = (id: number) => ref(findIn(C.productTypes, id), ['type']);
+const serializeComponentType = (t: ComponentType) => ({ ...t });
+const serializePart = (p: OptionPart) => ({ id: p.id, name: p.name, type: p.type, created: p.created, deleted_at: p.deleted_at });
+const expandParts = (ids: number[], type: OptionPartType) =>
+    ids.map((id) => findPart(id, type)).filter((p): p is OptionPart => !!p).map(serializePart);
 
-const serializeComponentOption = ({ type_id, part_ids, ...o }) => ({
+const serializeComponentOption = ({ type_id, part_ids, ...o }: ComponentOptionTemplate) => ({
     ...o,
     type: ref(findIn(C.componentTypes, type_id), ['name', 'mono_fabric_type', 'image']),
     part: expandParts(part_ids, 'component'),
 });
 
-const serializeKitOption = ({ part_ids, ...o }) => ({ ...o, part: expandParts(part_ids, 'kit') });
+const serializeKitOption = ({ part_ids, ...o }: KitOptionTemplate) => ({ ...o, part: expandParts(part_ids, 'kit') });
 
-const serializeComponentTemplate = ({ type_id, fabric_type_id, ...t }) => ({
+const serializeComponentTemplate = ({ type_id, fabric_type_id, ...t }: ComponentTemplate) => ({
     ...t,
     type: ref(findIn(C.componentTypes, type_id), ['name']),
     fabric_type: serializeProductTypeRef(fabric_type_id),
 });
 
-const serializeKitSize = (s) => ({ ...s });
+const serializeKitSize = (s: KitSize) => ({ ...s });
 
-const serializeKitTemplate = ({ kit_size_id, fabric_type_id, component_ids, ...k }) => ({
+const serializeKitTemplate = ({ kit_size_id, fabric_type_id, component_ids, ...k }: KitTemplate) => ({
     ...k,
     template: ref(findIn(C.kitSizes, kit_size_id), ['name', 'short_name']),
     fabric_type: serializeProductTypeRef(fabric_type_id),
@@ -176,7 +207,26 @@ const serializeKitTemplate = ({ kit_size_id, fabric_type_id, component_ids, ...k
  * `read(request)` turns the request body into a plain patch, `validate(merged)` returns DRF errors or null,
  * `apply(record, patch)` copies the patch onto the record.
  */
-const crud = ({ path, collection, listKey, textFilters, extraFilter, serialize, read, validate, apply, defaults }) => [
+interface CrudConfig<K extends EditableCollection> {
+    path: string;
+    collection: K;
+    listKey: string;
+    textFilters: string[];
+    extraFilter?: (q: URLSearchParams) => (item: TemplateRecords[K]) => boolean;
+    serialize: (item: TemplateRecords[K]) => JsonBodyType;
+    read: (request: Request) => Promise<Record<string, unknown>>;
+    /** Gets the record as it would be saved: defaults or the stored record, with the patch on top. */
+    validate: (merged: TemplateRecords[K]) => Errors | null;
+    apply: (record: object, patch: Record<string, unknown>) => void;
+    defaults: Record<string, unknown>;
+}
+
+/** Defaults or a stored record with a patch on top: the collection's record shape (validate() checks the values). */
+const draft = <K extends EditableCollection>(fields: object) => fields as TemplateRecords[K];
+
+const crud = <K extends EditableCollection>({
+    path, collection, listKey, textFilters, extraFilter, serialize, read, validate, apply, defaults,
+}: CrudConfig<K>) => [
     http.get(`${API}${path}`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
         const matches = baseFilter(q, textFilters);
@@ -187,11 +237,11 @@ const crud = ({ path, collection, listKey, textFilters, extraFilter, serialize, 
 
     http.post(`${API}${path}`, withAuth(async ({ request }) => {
         const patch = await read(request);
-        const errors = validate({ ...defaults, ...patch });
+        const errors = validate(draft<K>({ ...defaults, ...patch }));
         if (errors) return badRequest(errors);
 
         const ts = now();
-        const record = { id: nextId(col(collection)), ...defaults, created: ts, modified: ts, deleted_at: null };
+        const record = draft<K>({ id: nextId(col(collection)), ...defaults, created: ts, modified: ts, deleted_at: null });
         apply(record, patch);
         col(collection).push(record);
         saveCollection(collection);
@@ -204,7 +254,7 @@ const crud = ({ path, collection, listKey, textFilters, extraFilter, serialize, 
         if (!record) return notFound();
 
         const patch = await read(request);
-        const errors = validate({ ...record, ...patch });
+        const errors = validate(draft<K>({ ...record, ...patch }));
         if (errors) return badRequest(errors);
 
         apply(record, patch);
@@ -225,13 +275,13 @@ const crud = ({ path, collection, listKey, textFilters, extraFilter, serialize, 
 ];
 
 /** Copies the defined keys of a patch onto a record (trimming strings). */
-const assignDefined = (record, patch) => {
+const assignDefined = (record: object, patch: Record<string, unknown>) => {
     Object.entries(patch).forEach(([key, value]) => {
-        if (value !== undefined) record[key] = typeof value === 'string' ? value.trim() : value;
+        if (value !== undefined) (record as Record<string, unknown>)[key] = typeof value === 'string' ? value.trim() : value;
     });
 };
 
-const withoutUndefined = (obj) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
+const withoutUndefined = (obj: Record<string, unknown>) => Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined));
 
 export const calculatorTemplateHandlers = [
     // fabric types live in the CRM (shared with the Ego CRM demo); no pagination
@@ -256,7 +306,7 @@ export const calculatorTemplateHandlers = [
             });
         },
         validate: (t) => {
-            const errors = {};
+            const errors: Errors = {};
             checkText(errors, 'name', t.name, MAX_NAME);
             if (!MONO_FABRIC_TYPES.includes(t.mono_fabric_type)) {
                 errors.mono_fabric_type = [`"${t.mono_fabric_type}" is not a valid choice.`];
@@ -270,15 +320,15 @@ export const calculatorTemplateHandlers = [
     http.get(`${API}/calculator/option-parts/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
         const matches = baseFilter(q, ['name']);
-        const type = isSet(q.get('type')) ? q.get('type').trim() : '';
+        const type = isSet(q.get('type')) ? q.get('type')!.trim() : '';
         const items = col(C.optionParts).filter((p) => matches(p) && (!type || p.type === type));
         return listResponse('option_parts', items, q, serializePart);
     })),
 
     // `id` is honoured when free: OptionParts.jsx moves a part to the other type as delete + create with the same id
     http.post(`${API}/calculator/option-parts/`, withAuth(async ({ request }) => {
-        const payload = await request.json();
-        const errors = {};
+        const payload = await jsonBody<{ id?: unknown; name?: string; type?: OptionPartType }>(request);
+        const errors: Errors = {};
         checkText(errors, 'name', payload.name, MAX_NAME);
         if (!PART_TYPES.includes(payload.type)) errors.type = [`"${payload.type ?? ''}" is not a valid choice.`];
         if (result(errors)) return badRequest(errors);
@@ -287,7 +337,8 @@ export const calculatorTemplateHandlers = [
         const id = Number.isInteger(wanted) && wanted > 0 && !findPart(wanted, payload.type)
             ? wanted
             : nextPartId(payload.type);
-        const part = { id, name: payload.name.trim(), type: payload.type, created: now(), deleted_at: null };
+        // validated above: name and type are set
+        const part: OptionPart = { id, name: payload.name!.trim(), type: payload.type!, created: now(), deleted_at: null };
         col(C.optionParts).push(part);
         saveCollection(C.optionParts);
 
@@ -295,11 +346,11 @@ export const calculatorTemplateHandlers = [
     })),
 
     http.patch(`${API}/calculator/option-parts/:id/`, withAuth(async ({ request, params }) => {
-        const payload = await request.json();
+        const payload = await jsonBody<{ name?: string; type?: OptionPartType }>(request);
         const part = findPart(params.id, payload.type);
         if (!part || part.deleted_at) return notFound();
 
-        const errors = {};
+        const errors: Errors = {};
         checkText(errors, 'name', payload.name ?? part.name, MAX_NAME);
         if (result(errors)) return badRequest(errors);
 
@@ -337,7 +388,7 @@ export const calculatorTemplateHandlers = [
         serialize: serializeComponentOption,
         defaults: { name: '', description: '', type_id: null, part_ids: [] },
         read: async (request) => {
-            const p = await request.json();
+            const p = await jsonBody<{ name?: string; description?: string; type?: unknown; part?: unknown[] }>(request);
             return withoutUndefined({
                 name: p.name,
                 description: p.description,
@@ -346,7 +397,7 @@ export const calculatorTemplateHandlers = [
             });
         },
         validate: (o) => {
-            const errors = {};
+            const errors: Errors = {};
             checkText(errors, 'name', o.name, MAX_NAME);
             checkText(errors, 'description', o.description, MAX_NAME, false);
             checkRef(errors, 'type', C.componentTypes, o.type_id);
@@ -374,7 +425,7 @@ export const calculatorTemplateHandlers = [
             });
         },
         validate: (o) => {
-            const errors = {};
+            const errors: Errors = {};
             checkText(errors, 'name', o.name, MAX_NAME);
             checkText(errors, 'description', o.description, MAX_NAME, false);
             checkParts(errors, o.part_ids, 'kit');
@@ -403,7 +454,7 @@ export const calculatorTemplateHandlers = [
         },
         read: async (request) => {
             const fd = await request.formData();
-            const int = (key) => (fd.has(key) ? Number(fd.get(key)) : undefined);
+            const int = (key: string) => (fd.has(key) ? Number(fd.get(key)) : undefined);
             return withoutUndefined({
                 name: fdText(fd, 'name'),
                 short_name: fdText(fd, 'short_name'),
@@ -416,7 +467,7 @@ export const calculatorTemplateHandlers = [
             });
         },
         validate: (t) => {
-            const errors = {};
+            const errors: Errors = {};
             checkText(errors, 'name', t.name, MAX_NAME);
             checkText(errors, 'short_name', t.short_name, MAX_SHORT);
             checkText(errors, 'size', t.size, MAX_SHORT, false);
@@ -436,11 +487,11 @@ export const calculatorTemplateHandlers = [
         serialize: serializeKitSize,
         defaults: { name: '', short_name: '' },
         read: async (request) => {
-            const p = await request.json();
+            const p = await jsonBody<{ name?: string; short_name?: string }>(request);
             return withoutUndefined({ name: p.name, short_name: p.short_name });
         },
         validate: (s) => {
-            const errors = {};
+            const errors: Errors = {};
             checkText(errors, 'name', s.name, MAX_NAME);
             checkText(errors, 'short_name', s.short_name, MAX_SHORT);
             return result(errors);
@@ -472,7 +523,7 @@ export const calculatorTemplateHandlers = [
             });
         },
         validate: (k) => {
-            const errors = {};
+            const errors: Errors = {};
             checkText(errors, 'name', k.name, MAX_NAME);
             checkText(errors, 'short_name', k.short_name, MAX_SHORT);
             checkText(errors, 'additional_fabric_consumption_price', k.additional_fabric_consumption_price, MAX_SHORT, false);

@@ -46,21 +46,23 @@ export interface Order {
     comment: string | null;
     /** The customer's link: `orders/?order=<order_hash>`. */
     order_hash: string;
-    manager_id: number;
+    /** null only while a new order made in the CRM has no manager yet (the form sends it at once). */
+    manager_id: number | null;
     customer_id: number | null;
     source_id: number | null;
     payment: OrderPayment | null;
 }
 
+/** Seed customers have every field; one made in the CRM starts with nulls until the manager fills them in. */
 export interface Customer {
     id: number;
-    first_name: string;
-    last_name: string;
-    middle_name: string;
+    first_name: string | null;
+    last_name: string | null;
+    middle_name: string | null;
     /** +380XXXXXXXXX */
-    phone: string;
-    username: string;
-    url: string;
+    phone: string | null;
+    username: string | null;
+    url: string | null;
 }
 
 export type BillType = 'IBAN' | 'ONLINE' | 'TAX';
@@ -132,7 +134,8 @@ export interface KitComponentLine {
 
 export interface KitLine {
     fabric_id: number;
-    kit_template_id: number;
+    /** null for a kit put together from added components only. */
+    kit_template_id: number | null;
     is_split: boolean;
     /** Template price + options, as the CRM calculator charges it. */
     price: number;
@@ -192,8 +195,8 @@ export interface Source {
     id: number;
     name: string;
     prices_list_id: number;
-    /** The original panel's figure, seed data only (the ERP counts the real orders). */
-    orders_count: number;
+    /** The original panel's figure, seed sources only (the ERP counts the real orders). */
+    orders_count?: number;
     created: IsoDateTime;
     modified: IsoDateTime;
     deleted_at: IsoDateTime | null;

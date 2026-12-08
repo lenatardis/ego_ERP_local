@@ -1,4 +1,4 @@
-import { HttpResponse } from 'msw';
+import { HttpResponse, type JsonBodyType } from 'msw';
 import i18n from '../i18n';
 import { localizeCatalogText } from './shared/catalog/en';
 import * as calculatorTemplates from './shared/catalog/calculatorTemplates';
@@ -8,7 +8,7 @@ import * as warehouse from './shared/catalog/warehouse';
 import * as pricelists from './shared/catalog/pricelists';
 
 // Demo build (2026-11-18): the mock server answers in the visitor's language, as a localized backend would
-// (same as the CRM's src/mocks/localize.js). In English:
+// (same as the CRM's src/mocks/localize.ts). In English:
 // - responses: catalog names (fabrics, products, kit templates, components, options, sizes, warehouses,
 //   pricelists, order sources) under the keys below, the fixed phrases of production history entries and of
 //   the seeded bank payment purposes, and the ERP seed's fixed values (VALUES_EN);
@@ -23,8 +23,10 @@ const LOCALIZED_KEYS = new Set([
     'size_name', 'warehouse_name', 'rack_name',
 ]);
 
-// production history (src/mocks/data/manufacturing.js HISTORY / historyText): "CRM Замовлення №… / дата / подія"
-const HISTORY_PHRASES = [
+// production history (src/mocks/data/manufacturing.ts HISTORY / historyText): "CRM Замовлення №… / дата / подія"
+type Replacement = string | ((match: string, ...groups: string[]) => string);
+
+const HISTORY_PHRASES: [RegExp, Replacement][] = [
     [/^CRM Замовлення №/, 'CRM order #'],
     [/ \/ Створено$/, ' / Created'],
     [/ \/ Очікує крійки$/, ' / Awaiting cutting'],
@@ -36,17 +38,18 @@ const HISTORY_PHRASES = [
     [/ \/ Передано пакувальнику$/, ' / Handed over to the packer'],
     [/ \/ Готово до відправки$/, ' / Ready to ship'],
     [/ \/ Доставлено$/, ' / Delivered'],
-    [/ \/ Компонент (.+) пошито$/, (_, name) => ` / Component ${localizeCatalogText(name)} sewn`],
-    [/ \/ Компонент (.+) спаковано$/, (_, name) => ` / Component ${localizeCatalogText(name)} packed`],
-    [/ \/ Товар (.+) спаковано$/, (_, name) => ` / Item ${localizeCatalogText(name)} packed`],
+    [/ \/ Компонент (.+) пошито$/, (_, name: string) => ` / Component ${localizeCatalogText(name)} sewn`],
+    [/ \/ Компонент (.+) спаковано$/, (_, name: string) => ` / Component ${localizeCatalogText(name)} packed`],
+    [/ \/ Товар (.+) спаковано$/, (_, name: string) => ` / Item ${localizeCatalogText(name)} packed`],
 ];
-const localizeHistoryText = (text) => (typeof text === 'string' && text.startsWith('CRM Замовлення №')
-    ? HISTORY_PHRASES.reduce((acc, [re, to]) => acc.replace(re, to), text)
+const localizeHistoryText = <T>(text: T): T | string => (typeof text === 'string' && text.startsWith('CRM Замовлення №')
+    // `to` is a string or a replacer: replace() takes either (two overloads TypeScript can't pick from a union)
+    ? HISTORY_PHRASES.reduce<string>((acc, [re, to]) => acc.replace(re, to as string), text)
     : text);
 
 // fixed system values of the ERP's own seed (cash desks, company cards, workplaces, automatic / seeded comments),
 // translated wherever they appear – whole values only, so text the user typed is never touched
-const VALUES_EN = {
+const VALUES_EN: Record<string, string> = {
     'створено автоматично': 'created automatically',
     'створено автоматично; повернуто платнику': 'created automatically; refunded to the payer',
     'Каса №1 (склад)': 'Cash desk No. 1 (warehouse)',
@@ -62,7 +65,7 @@ const VALUES_EN = {
 const CARD_NUMBER = '(\\d{4} \\d{2}\\*\\* \\*{4} \\d{4})';
 const CARD_UK = new RegExp(`^Картка( ФОП)? ${CARD_NUMBER}$`);
 const CARD_EN = new RegExp(`^(Business )?[Cc]ard ${CARD_NUMBER}$`);
-const localizeValue = (value) => {
+const localizeValue = <T>(value: T): T | string => {
     if (typeof value !== 'string') return value;
     if (VALUES_EN[value]) return VALUES_EN[value];
     const card = value.match(CARD_UK);
@@ -72,7 +75,7 @@ const localizeValue = (value) => {
 
 // payment purposes of the seeded Privat statement lines (shared seed `assignmentFor`): fixed bank phrases
 // around the payer's name – the phrases are translated, the names stay
-const ASSIGNMENT_PHRASES = [
+const ASSIGNMENT_PHRASES: [RegExp, string][] = [
     [/^Внесення готівки через термінал самообслуговування, /, 'Cash deposit via self-service terminal, '],
     [/^Сплата за товар за /, 'Payment for goods on behalf of '],
     [/^Сплата за товар, без ПДВ /, 'Payment for goods, VAT exempt, '],
@@ -80,13 +83,13 @@ const ASSIGNMENT_PHRASES = [
     [/^Сплата за товар /, 'Payment for goods, '],
     [/^(\S+) Платник (.+), код платника (\d+)$/, '$1 Payer $2, payer code $3'],
 ];
-export const localizeAssignment = (text) => {
+export const localizeAssignment = <T>(text: T): T | string => {
     if (typeof text !== 'string') return text;
     const rule = ASSIGNMENT_PHRASES.find(([re]) => re.test(text));
     return rule ? text.replace(rule[0], rule[1]) : text;
 };
 
-const localizeDeep = (value, key) => {
+const localizeDeep = (value: JsonBodyType, key?: string): JsonBodyType => {
     if (Array.isArray(value)) return value.map((item) => localizeDeep(item, key));
     if (value && typeof value === 'object') {
         return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, localizeDeep(v, k)]));
@@ -95,14 +98,14 @@ const localizeDeep = (value, key) => {
     if (key === 'assignment') return localizeAssignment(value);
     const fixed = localizeValue(value);
     if (fixed !== value) return fixed;
-    return LOCALIZED_KEYS.has(key) ? localizeCatalogText(value) : value;
+    return key !== undefined && LOCALIZED_KEYS.has(key) ? localizeCatalogText(value) : value;
 };
 
 /** The response with catalog names in the current language (unchanged in Ukrainian and for non-JSON). */
-export const localizeResponse = async (response) => {
+export const localizeResponse = async (response: Response): Promise<Response> => {
     if (i18n.language !== 'en' || !(response instanceof Response)) return response;
     if (!(response.headers.get('Content-Type') || '').includes('application/json')) return response;
-    const body = await response.clone().json().catch(() => undefined);
+    const body: JsonBodyType = await response.clone().json().catch(() => undefined);
     if (body === undefined) return response;
     return HttpResponse.json(localizeDeep(body), {
         status: response.status,
@@ -113,14 +116,14 @@ export const localizeResponse = async (response) => {
 
 // ---- requests: English seed names -> stored Ukrainian ones
 
-let seedNames = null;
+let seedNames: Map<string, string> | null = null;
 /** English name -> Ukrainian seed name, for every seed catalog string that has an English version. */
-const getSeedNames = () => {
+const getSeedNames = (): Map<string, string> => {
     if (seedNames) return seedNames;
-    const found = new Map();
-    const ambiguous = new Set();
-    const seen = new Set();
-    const walk = (value) => {
+    const found = new Map<string, string>();
+    const ambiguous = new Set<string>();
+    const seen = new Set<object>();
+    const walk = (value: unknown) => {
         if (typeof value === 'string') {
             const english = localizeCatalogText(value);
             if (english === value) return;
@@ -138,13 +141,13 @@ const getSeedNames = () => {
     return seedNames;
 };
 
-const delocalizeValue = (value) => {
+const delocalizeValue = <T>(value: T): T | string => {
     if (typeof value !== 'string') return value;
     const card = value.match(CARD_EN);
     if (card) return `${card[1] ? 'Картка ФОП' : 'Картка'} ${card[2]}`;
     return getSeedNames().get(value) ?? value;
 };
-const delocalizeDeep = (value) => {
+const delocalizeDeep = (value: unknown): unknown => {
     if (Array.isArray(value)) return value.map(delocalizeDeep);
     if (value && typeof value === 'object') {
         return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, delocalizeDeep(v)]));
@@ -153,7 +156,7 @@ const delocalizeDeep = (value) => {
 };
 
 /** The request with English seed names turned back into the stored Ukrainian ones (only in English). */
-export const delocalizeRequest = async (request) => {
+export const delocalizeRequest = async (request: Request): Promise<Request> => {
     if (i18n.language !== 'en' || request.method === 'GET' || request.method === 'HEAD') return request;
     const type = request.headers.get('Content-Type') || '';
     try {

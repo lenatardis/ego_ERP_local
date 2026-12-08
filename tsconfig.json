@@ -9,10 +9,10 @@
     "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "module": "esnext",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/mocks/shared", "src/mocks/appBaseUrl.d.ts"]
+  "include": ["src/mocks"]
 }

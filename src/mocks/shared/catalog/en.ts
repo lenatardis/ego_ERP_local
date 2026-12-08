@@ -7,7 +7,7 @@
 // 'Satin Двоспальний 5x7' -> 'Satin Double 5x7', 'satЄ 5×7' -> 'satE 5×7'. A phrase matches only as a whole
 // word (not inside a longer Cyrillic word); text with no known phrase (people, addresses, comments, names
 // added in the ERP) is returned unchanged. Every English name is used once (the ERP maps names sent back in
-// English to the stored Ukrainian ones – its src/mocks/localize.js).
+// English to the stored Ukrainian ones – its src/mocks/localize.ts).
 
 export const CATALOG_EN: Record<string, string> = {
     // fabric types (warehouse) and product types (calculator)

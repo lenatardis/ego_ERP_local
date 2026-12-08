@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { API, withAuth, isSet, toNumberOrNull, toBoolOrUndefined, paginate, imageFileToUrl } from './utils';
 import { getCollection, saveCollection, nextId } from '../db';
-import { DEMO_FABRICS, DEMO_FABRIC_ROLLS, FABRIC_TYPES, FABRIC_TAGS } from '../data/fabrics';
+import { DEMO_FABRICS, DEMO_FABRIC_ROLLS, FABRIC_TYPES, FABRIC_TAGS, type Fabric, type FabricRoll } from '../data/fabrics';
 
 // Response shapes follow the original API, as consumed by FabricComposition.jsx,
 // EditableFabricTable.jsx and NewFabric.jsx:
@@ -16,7 +16,7 @@ const DEFAULT_ROLLS_PAGE_SIZE = 20;
 const fabrics = () => getCollection('fabrics', DEMO_FABRICS);
 const fabricRolls = () => getCollection('fabricRolls', DEMO_FABRIC_ROLLS); // fabricId -> rolls[]
 
-const hasStock = (f) => f.new_fabricrolls_remainder > 0 || f.opened_length_remainder > 0;
+const hasStock = (f: Fabric) => f.new_fabricrolls_remainder > 0 || f.opened_length_remainder > 0;
 
 export const fabricHandlers = [
     http.get(`${API}/warehouses/fabrics/types-tags/`, withAuth(() =>
@@ -29,7 +29,7 @@ export const fabricHandlers = [
     http.get(`${API}/warehouses/fabrics/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
         const typeId = q.get('type_id');
-        const search = isSet(q.get('name')) ? q.get('name').trim().toLowerCase() : '';
+        const search = isSet(q.get('name')) ? q.get('name')!.trim().toLowerCase() : '';
         const remainderMin = toNumberOrNull(q.get('new_fabricroll_remainder_min'));
         const remainderMax = toNumberOrNull(q.get('new_fabricroll_remainder_max'));
         const inStock = toBoolOrUndefined(q.get('in_stock'));
@@ -62,18 +62,18 @@ export const fabricHandlers = [
             return HttpResponse.json({ name: ['Fabric with this code already exists'] }, { status: 400 });
         }
 
-        let monoTypes = [];
+        let monoTypes: string[] = [];
         try {
-            monoTypes = JSON.parse(fd.get('mono_fabric_type') || '[]');
+            monoTypes = JSON.parse(String(fd.get('mono_fabric_type') || '[]'));
         } catch {
             monoTypes = [];
         }
 
         const images = await Promise.all(fd.getAll('images')
-            .filter((file) => file instanceof File && file.size > 0)
+            .filter((file): file is File => file instanceof File && file.size > 0)
             .map(imageFileToUrl));
 
-        const fabric = {
+        const fabric: Fabric = {
             id: nextId(items),
             name,
             description: String(fd.get('description') || ''),
@@ -97,7 +97,8 @@ export const fabricHandlers = [
         const q = new URL(request.url).searchParams;
         const statuses = q.getAll('status');
 
-        const rolls = (fabricRolls()[params.id] || [])
+        // keyed by fabric id; the path param is that key as text
+        const rolls = ((fabricRolls() as Record<string, FabricRoll[]>)[params.id] || [])
             .filter((r) => statuses.length === 0 || statuses.includes(r.status));
 
         const { slice } = paginate(rolls, q.get('page'), q.get('page_size') || DEFAULT_ROLLS_PAGE_SIZE);
@@ -107,7 +108,8 @@ export const fabricHandlers = [
             count: rolls.length,
             total_pages: Math.max(1, Math.ceil(rolls.length / size)),
             // `number` is what the cutter's roll picker (Order/CutterFabricPopup) prints for the cell
-            'fabric-rolls': slice.map((r) => ({ ...r, cell: r.cell && { ...r.cell, number: r.cell.number ?? r.cell.name } })),
+            // (a roll's cell has a name; a stored one with a `number` keeps it)
+            'fabric-rolls': slice.map((r) => ({ ...r, cell: r.cell && { ...r.cell, number: (r.cell as { number?: unknown }).number ?? r.cell.name } })),
         });
     })),
 ];

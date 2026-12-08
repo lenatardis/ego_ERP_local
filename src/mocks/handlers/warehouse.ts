@@ -2,7 +2,8 @@ import { http, HttpResponse } from 'msw';
 import { API, withAuth } from './utils';
 import { getCollection } from '../db';
 import { DEMO_FABRIC_ROLLS } from '../data/fabrics';
-import { DEMO_PRODUCTS } from '../data/products';
+import { DEMO_PRODUCTS, type Product } from '../data/products';
+import type { FabricRoll } from '../data/fabrics';
 import { STANDARD_LENGTHS, WAREHOUSES, WAREHOUSE_RACKS, WAREHOUSE_CELLS } from '../data/warehouse';
 // imported for its side effect too: the seed arrivals' rolls / units are part of the storage seed
 import '../data/fabricArrivals';
@@ -16,8 +17,11 @@ import '../data/fabricArrivals';
 const fabricRolls = () => getCollection('fabricRolls', DEMO_FABRIC_ROLLS); // fabricId -> rolls[]
 const products = () => getCollection('products', DEMO_PRODUCTS);
 
-const countOccupancy = (rollsByFabric, productList) => {
-    const occupancy = {};
+/** cell id -> pieces stored there */
+type Occupancy = Record<number, number>;
+
+const countOccupancy = (rollsByFabric: Record<number, FabricRoll[]>, productList: Product[]): Occupancy => {
+    const occupancy: Occupancy = {};
     Object.values(rollsByFabric).flat().forEach((roll) => {
         if (roll.cell?.id != null) occupancy[roll.cell.id] = (occupancy[roll.cell.id] || 0) + 1;
     });
@@ -30,10 +34,10 @@ const countOccupancy = (rollsByFabric, productList) => {
 /** Pieces stored in each cell right now: { cellId: count }. */
 export const liveOccupancy = () => countOccupancy(fabricRolls(), products());
 
-let capacities = null;
+let capacities: Record<number, number> | null = null;
 
 /** A cell's capacity; never below what the seed data already keeps there, so the seed fits its warehouse. */
-export const cellCapacity = (cellId) => {
+export const cellCapacity = (cellId: number): number => {
     if (!capacities) {
         const seedOccupancy = countOccupancy(DEMO_FABRIC_ROLLS, DEMO_PRODUCTS);
         capacities = Object.fromEntries(WAREHOUSE_CELLS.map((c) => [c.id, Math.max(c.base_capacity, seedOccupancy[c.id] || 0)]));

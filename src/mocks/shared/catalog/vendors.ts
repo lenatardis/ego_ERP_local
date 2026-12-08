@@ -1,6 +1,6 @@
 // Seed data for the Vendors pages (the original backend is unavailable).
 // Record shapes mirror the original API, as consumed by VendorManagement.jsx, VendorDebtList.jsx,
-// NewVendorPayment.jsx and the fabric/product arrival forms; served by src/mocks/handlers/vendors.js.
+// NewVendorPayment.jsx and the fabric/product arrival forms; served by src/mocks/handlers/vendors.ts.
 // A vendor's debt (`dept`) is not stored: the handler computes it from vendor payments.
 // Data is generated with a seeded PRNG so it is identical on every reload.
 

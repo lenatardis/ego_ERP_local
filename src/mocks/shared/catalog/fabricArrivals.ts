@@ -1,7 +1,7 @@
 // Seed data for arrivals (Надходження) of fabrics and finished products (the original backend is unavailable).
 // Read by ArrivalList.jsx, IncomingArrivalFabric.jsx / IncomingArrivalProduct.jsx (with their editable tables),
 // NewVendorPayment.jsx (arrival select) and PaymentForVendors.jsx ("document" column);
-// served by src/mocks/handlers/fabricArrivals.js.
+// served by src/mocks/handlers/fabricArrivals.ts.
 // Data is generated with a seeded PRNG so it is identical on every reload.
 //
 // An arrival is stored with ids only (vendor, receiver, fabrics, products, cells) and expanded by the handler:
@@ -82,7 +82,7 @@ const linePick = <T>(arr: readonly T[]): T => arr[Math.floor(randLines() * arr.l
 const ARRIVALS_COUNT = 20;
 
 // USD cash rate: PrivatBank's on 09.10.2026 (api.privatbank.ua/p24api/pubinfo?json&exchange&coursid=5).
-// CurrencyRateInfo shows today's live rate and falls back to this one (see src/mocks/handlers/fabricArrivals.js).
+// CurrencyRateInfo shows today's live rate and falls back to this one (see src/mocks/handlers/fabricArrivals.ts).
 export const DEMO_USD_RATE = { buy: '44.50', sale: '45.10' };
 
 const pad = (n: number) => String(n).padStart(2, '0');

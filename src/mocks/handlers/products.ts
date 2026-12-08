@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { API, withAuth, isSet, toBoolOrUndefined, paginate, imageFileToUrl } from './utils';
 import { getCollection, saveCollection, nextId } from '../db';
-import { DEMO_PRODUCTS, PRODUCT_CATEGORIES, PRODUCT_COLORS, PRODUCT_SIZES } from '../data/products';
+import { DEMO_PRODUCTS, PRODUCT_CATEGORIES, PRODUCT_COLORS, PRODUCT_SIZES, type Product } from '../data/products';
 import { localizeCatalogText } from '../shared/catalog/en';
 
 // Response shapes follow the original API, as consumed by StorageProduct.jsx,
@@ -28,7 +28,7 @@ export const productHandlers = [
         const category = q.get('category');
         const color = q.get('color');
         const size = q.get('size');
-        const search = isSet(q.get('name')) ? q.get('name').trim().toLowerCase() : '';
+        const search = isSet(q.get('name')) ? q.get('name')!.trim().toLowerCase() : '';
         const inStock = toBoolOrUndefined(q.get('in_stock'));
 
         const filtered = products()
@@ -68,10 +68,10 @@ export const productHandlers = [
         }
 
         const images = await Promise.all(fd.getAll('images')
-            .filter((file) => file instanceof File && file.size > 0)
+            .filter((file): file is File => file instanceof File && file.size > 0)
             .map(imageFileToUrl));
 
-        const product = { id: nextId(items), name, category, images, types: [] };
+        const product: Product = { id: nextId(items), name, category, images, types: [] };
 
         items.unshift(product); // newest first, so it shows up at the top of the storage list
         saveCollection('products');

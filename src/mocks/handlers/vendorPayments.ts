@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw';
 import { API, withAuth, isSet, toNumberOrNull, paginate, notFound } from './utils';
 import { getCollection, saveCollection, nextId } from '../db';
-import { DEMO_VENDOR_PAYMENTS } from '../data/vendorPayments';
+import { DEMO_VENDOR_PAYMENTS, type VendorPayment } from '../data/vendorPayments';
 import { DEMO_VENDORS, toIso } from '../data/vendors';
 import { findFabricArrival } from './fabricArrivals';
 
@@ -12,19 +12,19 @@ import { findFabricArrival } from './fabricArrivals';
 //   PATCH  /vendor-invoices/payments/:id/  -> payment   (multipart/form-data)
 //   DELETE /vendor-invoices/payments/:id/  -> 204
 // A payment's vendor and fabric_arrival are nested objects; they are stored by id and expanded here.
-// Changes are persisted in the visitor's browser (see src/mocks/db.js).
+// Changes are persisted in the visitor's browser (see src/mocks/db.ts).
 
 const COLLECTION = 'vendorPayments';
-const TEXT_FIELDS = ['source', 'operation_date', 'payer_account', 'recipient_account', 'payer', 'status', 'comment'];
-const DECIMAL_FIELDS = ['uah_amount', 'usd_amount', 'exchange_rate'];
+const TEXT_FIELDS = ['source', 'operation_date', 'payer_account', 'recipient_account', 'payer', 'status', 'comment'] as const;
+const DECIMAL_FIELDS = ['uah_amount', 'usd_amount', 'exchange_rate'] as const;
 // assumption: the original model's default status for a new payment (the create form has no status field)
 const DEFAULT_STATUS = 'UNPAID';
 
 const payments = () => getCollection(COLLECTION, DEMO_VENDOR_PAYMENTS);
 const vendors = () => getCollection('vendors', DEMO_VENDORS);
-const findActive = (id) => payments().find((p) => p.id === Number(id) && !p.deleted_at);
+const findActive = (id: string) => payments().find((p) => p.id === Number(id) && !p.deleted_at);
 
-const serialize = ({ vendor_id, fabric_arrival_id, ...payment }) => {
+const serialize = ({ vendor_id, fabric_arrival_id, ...payment }: VendorPayment) => {
     const vendor = vendors().find((v) => v.id === vendor_id);
     const arrival = findFabricArrival(fabric_arrival_id);
     return {
@@ -36,7 +36,7 @@ const serialize = ({ vendor_id, fabric_arrival_id, ...payment }) => {
     };
 };
 
-const toDecimalString = (value) => {
+const toDecimalString = (value: unknown) => {
     const n = toNumberOrNull(value);
     return n == null ? null : n.toFixed(2);
 };
@@ -46,7 +46,7 @@ const toDecimalString = (value) => {
  * The API layer only sends non-empty fields, so absent fields keep their current value.
  * Uploaded documents are not stored: a file can't be kept in localStorage in a form the table link can open.
  */
-const applyFormData = (payment, fd) => {
+const applyFormData = (payment: VendorPayment, fd: FormData) => {
     TEXT_FIELDS.forEach((key) => {
         if (fd.has(key)) payment[key] = String(fd.get(key));
     });
@@ -57,12 +57,12 @@ const applyFormData = (payment, fd) => {
     if (fd.has('fabric_arrival')) payment.fabric_arrival_id = Number(fd.get('fabric_arrival'));
 };
 
-const includesCI = (value, needle) => String(value ?? '').toLowerCase().includes(needle);
+const includesCI = (value: unknown, needle: string) => String(value ?? '').toLowerCase().includes(needle);
 
 export const vendorPaymentHandlers = [
     http.get(`${API}/vendor-invoices/payments/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const text = (key) => (isSet(q.get(key)) ? q.get(key).trim().toLowerCase() : '');
+        const text = (key: string) => (isSet(q.get(key)) ? q.get(key)!.trim().toLowerCase() : '');
 
         const search = text('search');
         const source = q.get('source');
@@ -124,7 +124,7 @@ export const vendorPaymentHandlers = [
 
     http.post(`${API}/vendor-invoices/payments/`, withAuth(async ({ request }) => {
         const fd = await request.formData();
-        const payment = {
+        const payment: VendorPayment = {
             id: nextId(payments()),
             source: '',
             operation_date: '',

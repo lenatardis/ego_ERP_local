@@ -12,7 +12,7 @@
 // SEED_PRODUCTION – the ERP's manufacturing orders: which CRM order and cart line each one makes, and its status;
 //   the shared `production` collection (owned by the ERP) starts from it.
 // Reference data: SEED_MANAGERS (CRM demo users), SEED_SOURCES (order sources, owned by the ERP – same ids
-// and names as the ERP's pricelists.js), and the ERP-private bank statement lines SEED_PRIVAT_PAYMENTS /
+// and names as the ERP's pricelists.ts), and the ERP-private bank statement lines SEED_PRIVAT_PAYMENTS /
 // SEED_PRIVAT_ACCOUNTS. The statement lines are generated here, in the same PRNG stream as the orders and
 // bills they pay, so that ids, dates and links stayed as the ERP demo had them before the split (amounts now
 // follow the orders' carts); the CRM ignores them.
@@ -231,7 +231,7 @@ const CUSTOMERS = Array.from({ length: 70 }, (_, i) => makePerson(1201 + i));
 // people who sometimes pay for somebody else's order
 const OTHER_PAYERS = Array.from({ length: 12 }, (_, i) => makePerson(9001 + i));
 
-// CRM demo users (ego_CRM_local/src/mocks/data/demoUsers.js); ids don't overlap with the ERP's demo users
+// CRM demo users (ego_CRM_local/src/mocks/data/demoUsers.ts); ids don't overlap with the ERP's demo users
 export const SEED_MANAGERS: SeedManager[] = [
     { id: 21, username: 'demo_manager', first_name: 'Дарина', last_name: 'Литвин' },
     { id: 22, username: 'demo_manager2', first_name: 'Анастасія', last_name: 'Кошова' },
@@ -416,7 +416,7 @@ const build = () => {
 
 const seed = build();
 
-// --- CRM side of the bills ("CRM платежі", src/mocks/handlers/crmPayments.js) -------------------
+// --- CRM side of the bills ("CRM платежі", src/mocks/handlers/crmPayments.ts) -------------------
 // Fields the CRM page reads besides the ones above: the fiscal receipt of an online payment,
 // the customer's own receipt (a transfer screenshot sent to the manager), the accountant's approval
 // and the payment service invoice. Separate PRNG, so the statement / order data above stays the same.
@@ -481,7 +481,7 @@ const randOrd = mulberry32(23102026);
 const ordInt = (min: number, max: number) => Math.floor(randOrd() * (max - min + 1)) + min;
 const ordPick = <T>(arr: readonly T[]): T => arr[Math.floor(randOrd() * arr.length)];
 
-// Order (lead) sources: owned by the ERP (ego_ERP_local/src/mocks/data/pricelists.js, SOURCE_SPECS) – same ids
+// Order (lead) sources: owned by the ERP (ego_ERP_local/src/mocks/data/pricelists.ts, SOURCE_SPECS) – same ids
 // and names. `weight` (≈ the ERP's orders_count) only steers how often seed orders use a source;
 // deleted sources (OLX) and those without orders are not used by seed orders.
 export const SEED_SOURCES: SeedSource[] = [
@@ -629,7 +629,7 @@ export const SEED_ORDERS: Order[] = seed.crmOrders.map((o, i) => {
 
 // --- production: the ERP's manufacturing orders and the CRM orders they belong to ----------------
 // In the ERP a manufacturing order ("Замовлення" in production) is one kit or one warehouse item of a CRM order.
-// SEED_PRODUCTION places the ERP's demo manufacturing orders (ego_ERP_local/src/mocks/data/manufacturing.js keeps
+// SEED_PRODUCTION places the ERP's demo manufacturing orders (ego_ERP_local/src/mocks/data/manufacturing.ts keeps
 // their scenario details: who works on them, comments, what is sewn / packed) on CRM orders whose state fits:
 // production starts once something is paid and after the order was taken; a delivered item belongs to a fully
 // paid order. Such an order's cart is exactly its production item, and its status follows production:

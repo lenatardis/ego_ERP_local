@@ -1,5 +1,5 @@
 // Warehouse structure shared by the storage seeds (fabric rolls, product units) and the arrival forms
-// (the original backend is unavailable). Served by src/mocks/handlers/warehouse.js:
+// (the original backend is unavailable). Served by src/mocks/handlers/warehouse.ts:
 //   GET /warehouses/structure/                  -> [{ id, name, racks: [{ id, name, cells: [{ id, number, initial_capacity, remaining_capacity }] }] }]
 //   GET /warehouses/fabric-rolls/standard-length/ -> [{ id, length }]
 // Racks A–C hold fabric rolls (cells 1–12), racks D–E finished products (cells 1–20); cell ids are unique

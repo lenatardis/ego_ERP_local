@@ -1,6 +1,6 @@
 // Seed data for the Storage / Finished products page (the original backend is unavailable).
 // Record shapes mirror the original API, as consumed by StorageProduct.jsx,
-// NewProduct.jsx and EditableProductTable.jsx; served by src/mocks/handlers/products.js.
+// NewProduct.jsx and EditableProductTable.jsx; served by src/mocks/handlers/products.ts.
 // Data is generated with a seeded PRNG so it is identical on every reload.
 
 import { mulberry32 } from './fabrics';
@@ -125,7 +125,7 @@ const PRODUCT_SPECS: ProductSpec[] = [
 
 // ---- Generation ----
 
-// units are kept on racks D–E of the shared warehouse structure (src/mocks/data/warehouse.js)
+// units are kept on racks D–E of the shared warehouse structure (src/mocks/data/warehouse.ts)
 const RACKS: { name: string; warehouse: Warehouse }[] = WAREHOUSES.flatMap((w) => ['D', 'E'].map((name) => ({ name, warehouse: w })));
 
 let nextUnitId = 1;

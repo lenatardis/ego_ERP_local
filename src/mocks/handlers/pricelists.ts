@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { API, withAuth, isSet, toBoolOrUndefined, paginate, notFound } from './utils';
+import { API, withAuth, isSet, toBoolOrUndefined, paginate, notFound, jsonBody } from './utils';
 import { getSharedCollection, saveSharedCollection, nextId } from '../db';
 import { DEMO_PRICELISTS, DEMO_SOURCES } from '../data/pricelists';
 import { priceCountFor } from './prices';
@@ -7,6 +7,21 @@ import { toIso } from '../data/vendors';
 import { loadSharedOrders } from '../data/crmShared';
 import i18n, { t } from '../../i18n';
 import { localizeCatalogText } from '../shared/catalog/en';
+import type { Pricelist, PricelistStatus, Source } from '../shared/types';
+
+/** POST / PATCH body of a pricelist, as Pricelist.jsx sends it. */
+interface PricelistPayload {
+    title?: string;
+    description?: string;
+    status?: PricelistStatus;
+    is_default?: boolean;
+}
+/** POST / PATCH body of a source (Sources.jsx). */
+interface SourcePayload {
+    name?: string;
+    prices_list?: number | string;
+}
+type Errors = Record<string, string[]>;
 
 // Response shapes follow the original API, as consumed by Pricelist.jsx, Sources.jsx and NewPrices.jsx:
 //   GET    /warehouses/prices-lists/       -> { prices_lists, total_count, total_pages, current_page }
@@ -19,32 +34,32 @@ import { localizeCatalogText } from '../shared/catalog/en';
 //   DELETE /warehouses/sources/:id/?ignore_warning=<bool>
 //          -> 204, or 400 { error: "Ви дійсно хочете ..." } while the source is used by orders
 // Deletes are soft (deleted_at). A source keeps pointing to a deleted pricelist and gets it with its
-// deleted_at, which Sources.jsx shows as "–". Changes are persisted in the visitor's browser (src/mocks/db.js).
+// deleted_at, which Sources.jsx shows as "–". Changes are persisted in the visitor's browser (src/mocks/db.ts).
 // Sources are shared with the CRM demo (../../../CLAUDE.md, "Cross-app contract"): the ERP owns and edits them, the
 // CRM reads them (its order source list, order display and prices), so they live in the shared store and are
-// re-read on every request. Pricelists (and prices, ./prices.js) are shared the same way since 2026-11-26 (workspace
+// re-read on every request. Pricelists (and prices, ./prices.ts) are shared the same way since 2026-11-26 (workspace
 // CLAUDE.md step 11): the CRM prices orders from the source's active pricelist, else the default one.
 
 const PRICELISTS = 'pricelists';
 
 const MAX_TITLE_LENGTH = 50;
 const MAX_DESCRIPTION_LENGTH = 100;
-const STATUSES = ['ACTIVE', 'DEPRECATED'];
+const STATUSES: unknown[] = ['ACTIVE', 'DEPRECATED'];
 
-const pricelists = () => getSharedCollection(PRICELISTS, DEMO_PRICELISTS);
-const savePricelists = (list) => saveSharedCollection(PRICELISTS, list);
-const sources = () => getSharedCollection('sources', DEMO_SOURCES);
-const saveSources = (list) => saveSharedCollection('sources', list);
+const pricelists = (): Pricelist[] => getSharedCollection(PRICELISTS, DEMO_PRICELISTS);
+const savePricelists = (list: Pricelist[]) => saveSharedCollection(PRICELISTS, list);
+const sources = (): Source[] => getSharedCollection('sources', DEMO_SOURCES);
+const saveSources = (list: Source[]) => saveSharedCollection('sources', list);
 
-const findPricelist = (id, list = pricelists()) => list.find((p) => p.id === Number(id));
-const findActivePricelist = (id, list = pricelists()) => list.find((p) => p.id === Number(id) && !p.deleted_at);
-const findActiveSource = (list, id) => list.find((s) => s.id === Number(id) && !s.deleted_at);
+const findPricelist = (id: unknown, list = pricelists()) => list.find((p) => p.id === Number(id));
+const findActivePricelist = (id: unknown, list = pricelists()) => list.find((p) => p.id === Number(id) && !p.deleted_at);
+const findActiveSource = (list: Source[], id: string) => list.find((s) => s.id === Number(id) && !s.deleted_at);
 
-const newestFirst = (a, b) => b.created.localeCompare(a.created) || b.id - a.id;
+const newestFirst = (a: { created: string; id: number }, b: { created: string; id: number }) => b.created.localeCompare(a.created) || b.id - a.id;
 // English version: catalog names match in English too ("wholesale" finds Оптовий)
-const includesText = (value, search) => String(localizeCatalogText(String(value ?? '')) + ' ' + String(value ?? '')).toLowerCase().includes(search);
+const includesText = (value: unknown, search: string) => String(localizeCatalogText(String(value ?? '')) + ' ' + String(value ?? '')).toLowerCase().includes(search);
 
-const serializePricelist = (pl) => ({
+const serializePricelist = (pl: Pricelist) => ({
     id: pl.id,
     title: pl.title,
     description: pl.description,
@@ -60,7 +75,7 @@ const serializePricelist = (pl) => ({
     deleted_at: pl.deleted_at,
 });
 
-const serializeSource = (source) => {
+const serializeSource = (source: Source) => {
     const pl = findPricelist(source.prices_list_id);
     return {
         id: source.id,
@@ -74,11 +89,11 @@ const serializeSource = (source) => {
     };
 };
 
-const badRequest = (data) => HttpResponse.json(data, { status: 400 });
+const badRequest = (data: Record<string, unknown>) => HttpResponse.json(data, { status: 400 });
 
 /** Field errors in the DRF format ({ field: [message] }), or null when the pricelist payload is valid. */
-const validatePricelist = (payload, currentId = null) => {
-    const errors = {};
+const validatePricelist = (payload: PricelistPayload, currentId: number | null = null) => {
+    const errors: Errors = {};
     const title = String(payload.title ?? '').trim();
     const description = String(payload.description ?? '').trim();
 
@@ -97,8 +112,8 @@ const validatePricelist = (payload, currentId = null) => {
 };
 
 /** Field errors for a source payload, or null when valid. */
-const validateSource = (payload) => {
-    const errors = {};
+const validateSource = (payload: SourcePayload) => {
+    const errors: Errors = {};
     const name = String(payload.name ?? '').trim();
 
     if (!name) errors.name = ['This field may not be blank.'];
@@ -109,7 +124,7 @@ const validateSource = (payload) => {
     return Object.keys(errors).length ? errors : null;
 };
 
-const ordersWord = (n) => {
+const ordersWord = (n: number) => {
     if (i18n.language === 'en') return n === 1 ? 'order' : 'orders';
     const mod10 = n % 10;
     const mod100 = n % 100;
@@ -120,8 +135,8 @@ const ordersWord = (n) => {
 export const pricelistHandlers = [
     http.get(`${API}/warehouses/prices-lists/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const title = isSet(q.get('title')) ? q.get('title').trim().toLowerCase() : '';
-        const status = isSet(q.get('status')) ? q.get('status').trim() : '';
+        const title = isSet(q.get('title')) ? q.get('title')!.trim().toLowerCase() : '';
+        const status = isSet(q.get('status')) ? q.get('status')!.trim() : '';
         const isDefault = toBoolOrUndefined(q.get('is_default'));
 
         const filtered = pricelists()
@@ -146,15 +161,16 @@ export const pricelistHandlers = [
     })),
 
     http.post(`${API}/warehouses/prices-lists/`, withAuth(async ({ request }) => {
-        const payload = await request.json();
+        const payload = await jsonBody<PricelistPayload>(request);
         const errors = validatePricelist(payload);
         if (errors) return badRequest(errors);
 
         const now = toIso(new Date());
         const list = pricelists();
-        const pricelist = {
+        const pricelist: Pricelist = {
             id: nextId(list),
-            title: payload.title.trim(),
+            // validated: not blank
+            title: payload.title!.trim(),
             description: String(payload.description ?? '').trim(),
             status: payload.status ?? 'ACTIVE',
             is_default: !!payload.is_default,
@@ -174,7 +190,7 @@ export const pricelistHandlers = [
         const pricelist = findActivePricelist(params.id, list);
         if (!pricelist) return notFound();
 
-        const payload = await request.json();
+        const payload = await jsonBody<PricelistPayload>(request);
         const errors = validatePricelist({ ...pricelist, ...payload }, pricelist.id);
         if (errors) return badRequest(errors);
 
@@ -204,7 +220,7 @@ export const pricelistHandlers = [
 
     http.get(`${API}/warehouses/sources/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const name = isSet(q.get('name')) ? q.get('name').trim().toLowerCase() : '';
+        const name = isSet(q.get('name')) ? q.get('name')!.trim().toLowerCase() : '';
         const isDeleted = toBoolOrUndefined(q.get('is_deleted'));
 
         const filtered = sources()
@@ -227,15 +243,16 @@ export const pricelistHandlers = [
     })),
 
     http.post(`${API}/warehouses/sources/`, withAuth(async ({ request }) => {
-        const payload = await request.json();
+        const payload = await jsonBody<SourcePayload>(request);
         const errors = validateSource(payload);
         if (errors) return badRequest(errors);
 
         const now = toIso(new Date());
         const list = sources();
-        const source = {
+        const source: Source = {
             id: nextId(list),
-            name: payload.name.trim(),
+            // validated: not blank
+            name: payload.name!.trim(),
             prices_list_id: Number(payload.prices_list),
             created: now,
             modified: now,
@@ -253,7 +270,7 @@ export const pricelistHandlers = [
         const source = findActiveSource(list, params.id);
         if (!source) return notFound();
 
-        const payload = await request.json();
+        const payload = await jsonBody<SourcePayload>(request);
         const errors = validateSource({ name: source.name, prices_list: source.prices_list_id, ...payload });
         if (errors) return badRequest(errors);
 

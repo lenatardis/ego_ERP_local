@@ -1,5 +1,5 @@
 // Seed data for the Prices page (Ціни, NewPrices.jsx) – the original backend is unavailable.
-// Served by src/mocks/handlers/prices.js, which lists the live products / templates collections and
+// Served by src/mocks/handlers/prices.ts, which lists the live products / templates collections and
 // attaches to each row its prices (one per pricelist) and its cost price (собівартість).
 //
 // Every price / cost record points to its owner by `owner` (the API's entity field:
@@ -42,7 +42,8 @@ export interface CostPrice {
     labor_cost_price_usd: number;
     packaging_cost_price_uah: number;
     packaging_cost_price_usd: number;
-    exchange_rate: number;
+    /** null until an edit sends one (a cost price made where there are no arrivals). */
+    exchange_rate: number | null;
     manager_id: number | null;
 }
 
@@ -229,7 +230,7 @@ Object.entries(basisUah)
 // save. They get a price in the default list ("Стандартний список"), which every source falls back to. Added after
 // the generated prices (ids follow on, nothing generated changes) and computed from each kit's cost basis without the
 // PRNG, so the rest of the catalog chain is untouched. The seed's carts don't pick these kits (seed.ts), so the demo
-// orders, bills and bank lines stay as they were. The ERP adds them once to a visitor's stored prices (handlers/prices.js).
+// orders, bills and bank lines stay as they were. The ERP adds them once to a visitor's stored prices (handlers/prices.ts).
 export const LATE_PRICED_KITS = [1, 10, 20];
 export const LATE_PRICE_IDS = new Set<number>();
 const DEFAULT_PRICELIST_ID = DEMO_PRICELISTS.find((pl) => pl.is_default)!.id;

@@ -1,16 +1,58 @@
 import { http, HttpResponse, bypass } from 'msw';
-import { API, withAuth, isSet, paginate, notFound, getRequestUser } from './utils';
+import { API, withAuth, isSet, paginate, notFound, getRequestUser, jsonBody } from './utils';
 import { getCollection, saveCollection, nextId } from '../db';
 import {
     DEMO_FABRIC_ARRIVALS, DEMO_USD_RATE, toMoney, fabricLineSums, productLineSums, standardLengthOf,
+    type FabricArrival, type FabricArrivalLine, type ProductArrivalLine,
 } from '../data/fabricArrivals';
 import { DEMO_VENDORS, money } from '../data/vendors';
-import { DEMO_FABRICS, DEMO_FABRIC_ROLLS, recountFabricRemainders } from '../data/fabrics';
-import { DEMO_PRODUCTS, PRODUCT_COLORS, PRODUCT_SIZES } from '../data/products';
+import { DEMO_FABRICS, DEMO_FABRIC_ROLLS, recountFabricRemainders, type FabricRoll } from '../data/fabrics';
+import { DEMO_PRODUCTS, PRODUCT_COLORS, PRODUCT_SIZES, type Product, type ProductVariant } from '../data/products';
 import { findDemoUserById } from '../data/demoUsers';
 import { findWarehouseCell, rollCellRef, unitCellRef } from '../data/warehouse';
 import { cellCapacity, liveOccupancy } from './warehouse';
 import { t } from '../../i18n';
+
+/** Today's USD cash rate, as the arrival forms read it. */
+interface UsdRate {
+    buy: string;
+    sale: string;
+}
+
+/** A row of the fabric table the forms send (`fabric_rolls`); a saved line also sends its roll `ids`. */
+interface FabricRow {
+    ids?: (number | string)[];
+    quantity?: unknown;
+    item?: {
+        fabric?: unknown;
+        cell?: unknown;
+        initial_length?: unknown;
+        initial_custom_length?: unknown;
+        price_uah?: unknown;
+        price_usd?: unknown;
+    };
+}
+
+/** A row of the product table (`warehouse_item_units`); a saved line also sends its `unit_id`. */
+interface ProductRow {
+    template?: unknown;
+    color?: unknown;
+    size?: unknown;
+    initial_quantity?: unknown;
+    cell?: unknown;
+    unit_id?: unknown;
+    price_uah?: unknown;
+    price_usd?: unknown;
+}
+
+/** The create / edit payload: header fields and the two tables. */
+type ArrivalBody = Record<string, unknown> & {
+    fabric_rolls?: FabricRow[];
+    warehouse_item_units?: ProductRow[];
+};
+
+/** An arrival being created: the vendor comes from the header (applyHeader), before it is stored. */
+type ArrivalDraft = Omit<FabricArrival, 'vendor_id'> & { vendor_id: number | null };
 
 // Response shapes follow the original API, as consumed by ArrivalList.jsx, IncomingArrivalFabric.jsx,
 // IncomingArrivalProduct.jsx (+ EditableFabricTable / EditableProductTable) and NewVendorPayment.jsx.
@@ -45,13 +87,13 @@ const RATE_TIMEOUT_MS = 4000;
 const USD = 840;
 const UAH = 980;
 
-const toRate = (buy, sale) => {
+const toRate = (buy: unknown, sale: unknown): UsdRate | null => {
     const b = Number(buy);
     const s = Number(sale);
     return b > 0 && s > 0 ? { buy: b.toFixed(2), sale: s.toFixed(2) } : null;
 };
 
-const fetchJson = async (url) => {
+const fetchJson = async (url: string) => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), RATE_TIMEOUT_MS);
     try {
@@ -64,28 +106,29 @@ const fetchJson = async (url) => {
     }
 };
 
-const RATE_SOURCES = [
+const RATE_SOURCES: (() => Promise<UsdRate | null>)[] = [
     async () => {
         const list = await fetchJson('https://api.monobank.ua/bank/currency');
-        const usd = list.find((r) => r.currencyCodeA === USD && r.currencyCodeB === UAH);
+        const usd = (list as { currencyCodeA: number; currencyCodeB: number; rateBuy?: number; rateSell?: number }[])
+            .find((r) => r.currencyCodeA === USD && r.currencyCodeB === UAH);
         return toRate(usd?.rateBuy, usd?.rateSell);
     },
     async () => {
-        const [usd] = await fetchJson('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json');
+        const [usd]: ({ rate?: number } | undefined)[] = await fetchJson('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json');
         return toRate(usd?.rate, usd?.rate);
     },
 ];
 
-const readCachedRate = () => {
+const readCachedRate = (): UsdRate | null => {
     try {
-        const cached = JSON.parse(localStorage.getItem(RATE_CACHE_KEY));
+        const cached = JSON.parse(localStorage.getItem(RATE_CACHE_KEY) ?? 'null');
         return cached && Date.now() < cached.expires ? cached.rate : null;
     } catch {
         return null;
     }
 };
 
-const cacheRate = (rate, ttl) => {
+const cacheRate = (rate: UsdRate, ttl: number) => {
     try {
         localStorage.setItem(RATE_CACHE_KEY, JSON.stringify({ rate, expires: Date.now() + ttl }));
     } catch {
@@ -93,10 +136,10 @@ const cacheRate = (rate, ttl) => {
     }
 };
 
-let pendingRate = null;
+let pendingRate: Promise<UsdRate> | null = null;
 
 /** Today's USD cash rate { buy, sale }; several pages asking at once share one lookup. */
-const getUsdRate = () => {
+const getUsdRate = (): Promise<UsdRate> => {
     const cached = readCachedRate();
     if (cached) return Promise.resolve(cached);
 
@@ -121,19 +164,19 @@ const getUsdRate = () => {
     return pendingRate;
 };
 
-const arrivals = () => getCollection('fabricArrivals', DEMO_FABRIC_ARRIVALS);
+const arrivals = (): FabricArrival[] => getCollection('fabricArrivals', DEMO_FABRIC_ARRIVALS);
 const vendors = () => getCollection('vendors', DEMO_VENDORS);
 const fabrics = () => getCollection('fabrics', DEMO_FABRICS);
 const fabricRolls = () => getCollection('fabricRolls', DEMO_FABRIC_ROLLS); // fabricId -> rolls[]
 const products = () => getCollection('products', DEMO_PRODUCTS);
 
-export const findFabricArrival = (id) => arrivals().find((a) => a.id === Number(id)) || null;
+export const findFabricArrival = (id: unknown) => arrivals().find((a) => a.id === Number(id)) || null;
 
 // ---- Serialization (stored ids -> nested objects, read live so renames propagate) ----
 
-const decimal = (n) => money(Number(n) || 0);
+const decimal = (n: unknown) => money(Number(n) || 0);
 
-const serializeFabricLine = (line) => {
+const serializeFabricLine = (line: FabricArrivalLine) => {
     const fabric = fabrics().find((f) => f.id === line.fabric_id);
     const sums = fabricLineSums(line);
     return {
@@ -156,8 +199,14 @@ const serializeFabricLine = (line) => {
 };
 
 // product lines are grouped by product (warehouse item template), in the order they were entered
-const serializeProductLines = (lines) => {
-    const groups = [];
+/** Product lines of one product, as the form shows them. */
+interface ProductGroup {
+    warehouse_item_template: { id: number; name: string; category_id: number | null; category_name: string };
+    units: object[];
+}
+
+const serializeProductLines = (lines: ProductArrivalLine[]) => {
+    const groups: ProductGroup[] = [];
     lines.forEach((line) => {
         let group = groups.find((g) => g.warehouse_item_template.id === line.template_id);
         if (!group) {
@@ -190,7 +239,7 @@ const serializeProductLines = (lines) => {
 };
 
 /** Stored arrival -> API shape. */
-const serializeArrival = ({ vendor_id, receiver_id, fabric_lines, product_lines, ...arrival }) => {
+const serializeArrival = ({ vendor_id, receiver_id, fabric_lines, product_lines, ...arrival }: FabricArrival | ArrivalDraft) => {
     const vendor = vendors().find((v) => v.id === vendor_id);
     const receiver = findDemoUserById(receiver_id);
     return {
@@ -207,35 +256,38 @@ const serializeArrival = ({ vendor_id, receiver_id, fabric_lines, product_lines,
 // ---- Validation ----
 
 class ArrivalError extends Error {
-    constructor(field, message) {
+    field: string;
+
+    constructor(field: string, message: string) {
         super(message);
         this.field = field;
     }
 }
 
-const fail = (field, message) => {
+// typed as `never` so checks like `if (!vendor) fail(…)` narrow what follows
+const fail: (field: string, message: string) => never = (field, message) => {
     throw new ArrivalError(field, message);
 };
 
-const toPositiveInt = (value, field, message) => {
+const toPositiveInt = (value: unknown, field: string, message: string) => {
     const n = Number(value);
     if (!Number.isInteger(n) || n < 1) fail(field, message);
     return n;
 };
 
-const toPrice = (value, field) => {
+const toPrice = (value: unknown, field: string) => {
     const n = Number(value ?? 0);
     if (!Number.isFinite(n) || n < 0) fail(field, t('Ціна не може бути від\'ємною.'));
     return toMoney(n);
 };
 
-const requireCell = (id, field) => findWarehouseCell(id) || fail(field, t('Комірку не знайдено.'));
+const requireCell = (id: unknown, field: string) => findWarehouseCell(id as number | string) || fail(field, t('Комірку не знайдено.'));
 
 const DATE_RE = /^\d{2}\.\d{2}\.\d{4}$/;
 
 /** Copies the header fields of a create / edit payload onto a stored arrival. */
-const applyHeader = (arrival, body, isCreate) => {
-    const has = (key) => isCreate || Object.prototype.hasOwnProperty.call(body, key);
+const applyHeader = (arrival: ArrivalDraft, body: ArrivalBody, isCreate: boolean) => {
+    const has = (key: string) => isCreate || Object.prototype.hasOwnProperty.call(body, key);
 
     if (has('vendor')) {
         const vendor = vendors().find((v) => v.id === Number(body.vendor) && !v.deleted_at);
@@ -243,21 +295,21 @@ const applyHeader = (arrival, body, isCreate) => {
         arrival.vendor_id = vendor.id;
     }
     if (has('receiver')) {
-        if (!findDemoUserById(body.receiver)) fail('receiver', t('Користувача не знайдено.'));
+        if (!findDemoUserById(body.receiver as number | string)) fail('receiver', t('Користувача не знайдено.'));
         arrival.receiver_id = Number(body.receiver);
     }
     if (has('arrival_date')) {
         if (!DATE_RE.test(String(body.arrival_date ?? ''))) fail('arrival_date', t('Дата має бути у форматі DD.MM.YYYY.'));
-        arrival.arrival_date = body.arrival_date;
+        arrival.arrival_date = body.arrival_date as string;
     }
     if (has('document_num')) arrival.document_num = String(body.document_num ?? '').trim();
-    ['uah_amount', 'usd_amount', 'exchange_rate'].forEach((key) => {
+    (['uah_amount', 'usd_amount', 'exchange_rate'] as const).forEach((key) => {
         if (!has(key)) return;
         const n = Number(body[key]);
         if (!Number.isFinite(n) || n < 0) fail(key, t('Некоректне значення.'));
         arrival[key] = money(n);
     });
-    ['total_estimate', 'comment'].forEach((key) => {
+    (['total_estimate', 'comment'] as const).forEach((key) => {
         if (has(key)) arrival[key] = isSet(body[key]) ? String(body[key]).trim() : null;
     });
 };
@@ -269,7 +321,7 @@ const maxRollId = () => Math.max(0,
     ...Object.values(fabricRolls()).flat().map((r) => r.id),
     ...arrivals().flatMap((a) => a.fabric_lines.flatMap((l) => l.ids)));
 
-const findRoll = (id) => {
+const findRoll = (id: unknown) => {
     for (const [fabricId, rolls] of Object.entries(fabricRolls())) {
         const roll = rolls.find((r) => r.id === Number(id));
         if (roll) return { fabricId: Number(fabricId), roll };
@@ -277,7 +329,7 @@ const findRoll = (id) => {
     return null;
 };
 
-const removeRoll = (fabricId, roll) => {
+const removeRoll = (fabricId: number, roll: FabricRoll) => {
     const rollsByFabric = fabricRolls();
     rollsByFabric[fabricId] = rollsByFabric[fabricId].filter((r) => r !== roll);
 };
@@ -286,13 +338,13 @@ const removeRoll = (fabricId, roll) => {
  * Brings the arrival's fabric lines in line with the submitted table (`fabric_rolls` of the payload).
  * A row with `ids` is a saved line: its rolls are moved / resized, added or removed to match `quantity`.
  */
-const syncFabricLines = (arrival, rows) => {
+const syncFabricLines = (arrival: ArrivalDraft, rows: FabricRow[]) => {
     const rollsByFabric = fabricRolls();
-    const touchedFabrics = new Set();
-    const usedLines = new Set();
+    const touchedFabrics = new Set<number>();
+    const usedLines = new Set<FabricArrivalLine>();
     let lastRollId = maxRollId();
 
-    const lines = rows.map((row, index) => {
+    const lines = rows.map((row, index): FabricArrivalLine => {
         const field = `fabric_rolls[${index}]`;
         const item = row?.item || {};
         const fabric = fabrics().find((f) => f.id === Number(item.fabric)) || fail(field, t('Тканину не знайдено.'));
@@ -302,7 +354,8 @@ const syncFabricLines = (arrival, rows) => {
         const hasCustom = isSet(item.initial_custom_length) && customLength > 0;
         const standardLength = hasCustom ? null : standardLengthOf(Number(item.initial_length));
         if (!hasCustom && !standardLength) fail(field, t('Вкажіть довжину рулону.'));
-        const length = hasCustom ? customLength : standardLength;
+        // one of them is set (checked above)
+        const length = hasCustom ? customLength : standardLength!;
 
         const rowIds = (row.ids || []).map(Number);
         const saved = rowIds.length
@@ -316,7 +369,7 @@ const syncFabricLines = (arrival, rows) => {
 
         // opened / cut rolls are in use: they stay in the line and keep the length they were cut from
         const usedRolls = ids.filter((id) => findRoll(id)?.roll.status !== 'NEW').length;
-        const savedLength = saved && (saved.initial_custom_length ?? standardLengthOf(saved.initial_length));
+        const savedLength = saved && (saved.initial_custom_length ?? standardLengthOf(saved.initial_length!)); // a line has a custom or a standard length
         if (usedRolls && savedLength !== length) {
             fail(field, `${t('У рядку {{index}} (тканина {{name}}) довжину рулону не можна змінити з {{savedLength}} м на {{length}} м:', {index: index + 1, name: fabric.name, savedLength, length})} `
                 + `${t('{{usedRolls}} з {{ids}} рулонів цієї позиції вже розкрито або використано у виробництві (розкрій),', {usedRolls, ids: ids.length})} `
@@ -332,9 +385,11 @@ const syncFabricLines = (arrival, rows) => {
             const removable = [...ids].reverse()
                 .map((id) => ({ id, found: findRoll(id) }))
                 .find(({ found }) => found?.roll.status === 'NEW');
-            removeRoll(removable.found.fabricId, removable.found.roll);
-            touchedFabrics.add(removable.found.fabricId);
-            ids = ids.filter((id) => id !== removable.id);
+            // more rolls than `quantity` and at least `usedRolls` of them opened: some are unopened
+            const { id: removedId, found: removed } = removable!;
+            removeRoll(removed!.fabricId, removed!.roll);
+            touchedFabrics.add(removed!.fabricId);
+            ids = ids.filter((id) => id !== removedId);
         }
 
         // rolls still in storage follow the line: cell, fabric and (while unopened) length
@@ -353,7 +408,7 @@ const syncFabricLines = (arrival, rows) => {
 
         // more rolls: new NEW rolls in the cell
         while (ids.length < quantity) {
-            const roll = { id: ++lastRollId, fabric: fabric.id, status: 'NEW', current_length: length, cell: rollCellRef(cell) };
+            const roll: FabricRoll = { id: ++lastRollId, fabric: fabric.id, status: 'NEW', current_length: length, cell: rollCellRef(cell) };
             rollsByFabric[fabric.id].push(roll);
             ids.push(roll.id);
         }
@@ -390,14 +445,14 @@ const syncFabricLines = (arrival, rows) => {
 
 // ---- Product lines <-> storage units ----
 
-const allTypes = () => products().flatMap((p) => p.types.map((type) => ({ product: p, type })));
+const allTypes = (): { product: Product; type: ProductVariant }[] => products().flatMap((p) => p.types.map((type) => ({ product: p, type })));
 // ids of units already emptied stay in their arrival line, so they are never handed out again
 const maxUnitId = () => Math.max(0,
     ...allTypes().flatMap(({ type }) => type.units.map((u) => u.id)),
     ...arrivals().flatMap((a) => a.product_lines.map((l) => l.unit_id)));
 const nextTypeId = () => Math.max(0, ...allTypes().map(({ type }) => type.id)) + 1;
 
-const findUnit = (id) => {
+const findUnit = (id: unknown) => {
     for (const { product, type } of allTypes()) {
         const index = type.units.findIndex((u) => u.id === Number(id));
         if (index !== -1) return { product, type, index, unit: type.units[index] };
@@ -405,7 +460,7 @@ const findUnit = (id) => {
     return null;
 };
 
-const recountVariant = (type) => {
+const recountVariant = (type: ProductVariant) => {
     type.quantity = type.units.reduce((s, u) => s + u.current_quantity, 0);
 };
 
@@ -414,12 +469,12 @@ const recountVariant = (type) => {
  * A position with `unit_id` is a saved line: its storage unit gets the new quantity / cell / variant;
  * items already taken from the unit (packed for orders) stay taken.
  */
-const syncProductLines = (arrival, rows) => {
-    const usedLines = new Set();
-    const touchedTypes = new Set();
+const syncProductLines = (arrival: ArrivalDraft, rows: ProductRow[]) => {
+    const usedLines = new Set<ProductArrivalLine>();
+    const touchedTypes = new Set<ProductVariant>();
     let lastUnitId = maxUnitId();
 
-    const lines = rows.map((row, index) => {
+    const lines = rows.map((row, index): ProductArrivalLine => {
         const field = `warehouse_item_units[${index}]`;
         const product = products().find((p) => p.id === Number(row?.template)) || fail(field, t('Товар не знайдено.'));
         const color = PRODUCT_COLORS.find((c) => c.id === Number(row.color)) || fail(field, t('Колір не знайдено.'));
@@ -434,7 +489,7 @@ const syncProductLines = (arrival, rows) => {
 
         const unitId = saved?.unit_id ?? ++lastUnitId;
         let inStorage = quantity;
-        let previous = null;
+        let previous: ReturnType<typeof findUnit> = null;
         if (saved) {
             previous = findUnit(saved.unit_id);
             const taken = saved.quantity - (previous?.unit.current_quantity ?? 0);
@@ -491,11 +546,11 @@ const syncProductLines = (arrival, rows) => {
 
 // ---- Saving with storage side effects ----
 
-const restoreInPlace = (target, backup) => {
+const restoreInPlace = (target: object, backup: object) => {
     if (Array.isArray(target)) {
-        target.splice(0, target.length, ...backup);
+        target.splice(0, target.length, ...(backup as unknown[]));
     } else {
-        Object.keys(target).forEach((key) => delete target[key]);
+        Object.keys(target).forEach((key) => delete (target as Record<string, unknown>)[key]);
         Object.assign(target, backup);
     }
 };
@@ -504,7 +559,7 @@ const restoreInPlace = (target, backup) => {
  * Runs `change` on the live collections; if it fails or overfills a cell, everything is put back as it was
  * and a 400 response is returned. Otherwise the collections are persisted and null is returned.
  */
-const saveWithStorage = (change) => {
+const saveWithStorage = (change: () => void) => {
     const live = { fabricArrivals: arrivals(), fabricRolls: fabricRolls(), fabrics: fabrics(), products: products() };
     const backup = structuredClone(live);
     const before = liveOccupancy();
@@ -514,15 +569,16 @@ const saveWithStorage = (change) => {
 
         const after = liveOccupancy();
         // only cells this save puts more into: a cell already over capacity may keep what it holds
-        const overfilled = Object.keys(after).find((cellId) =>
-            after[cellId] > (before[cellId] ?? 0) && after[cellId] > cellCapacity(Number(cellId)));
-        if (overfilled) {
-            const cell = findWarehouseCell(overfilled);
+        const overfilled = Object.keys(after).map(Number).find((cellId) =>
+            after[cellId] > (before[cellId] ?? 0) && after[cellId] > cellCapacity(cellId));
+        if (overfilled !== undefined) {
+            // a cell that holds something exists
+            const cell = findWarehouseCell(overfilled)!;
             fail('cell', `${t('Перевищено місткість комірки: склад {{warehouse}} / стелаж {{rack}} / комірка {{cell}}', { warehouse: cell.rack.warehouse.name, rack: cell.rack.name, cell: cell.number })} `
                 + t('(місткість {{capacity}}, разом з цією накладною {{total}}).', { capacity: cellCapacity(cell.id), total: after[overfilled] }));
         }
     } catch (error) {
-        Object.entries(live).forEach(([name, collection]) => restoreInPlace(collection, backup[name]));
+        Object.entries(live).forEach(([name, collection]) => restoreInPlace(collection, backup[name as keyof typeof live]));
         if (error instanceof ArrivalError) {
             return HttpResponse.json({ [error.field]: [error.message] }, { status: 400 });
         }
@@ -533,9 +589,9 @@ const saveWithStorage = (change) => {
     return null;
 };
 
-const readJson = async (request) => {
+const readJson = async (request: Request): Promise<ArrivalBody> => {
     try {
-        return await request.json();
+        return await jsonBody<ArrivalBody>(request);
     } catch {
         return {};
     }
@@ -574,12 +630,12 @@ export const fabricArrivalHandlers = [
         const fabricRows = Array.isArray(body.fabric_rolls) ? body.fabric_rolls : [];
         const productRows = Array.isArray(body.warehouse_item_units) ? body.warehouse_item_units : [];
 
-        const arrival = {
+        const arrival: ArrivalDraft = {
             id: nextId(arrivals()),
             arrival_date: '',
             document_num: '',
             vendor_id: null,
-            receiver_id: getRequestUser(request).id,
+            receiver_id: getRequestUser(request)!.id,
             uah_amount: money(0),
             usd_amount: money(0),
             exchange_rate: money(0),
@@ -594,7 +650,8 @@ export const fabricArrivalHandlers = [
             if (!fabricRows.length && !productRows.length) fail('fabric_rolls', t('Додайте хоча б одну позицію.'));
             syncFabricLines(arrival, fabricRows);
             syncProductLines(arrival, productRows);
-            arrivals().push(arrival);
+            // applyHeader has set the vendor (a create without one fails)
+            arrivals().push(arrival as FabricArrival);
         });
         if (error) return error;
 

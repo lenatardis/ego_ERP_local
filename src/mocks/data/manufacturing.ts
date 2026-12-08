@@ -1,11 +1,11 @@
 // Seed data for the production orders section (Замовлення: Orders.jsx, Order.jsx and its popups;
 // /employees/workdesk/manufacturing/ endpoints). The original backend is unavailable; record shapes
 // follow the original API as seen in screenshots of the original panel and as read by the components.
-// Served by src/mocks/handlers/manufacturing.js.
+// Served by src/mocks/handlers/manufacturing.ts.
 //
 // Stored by id and expanded when a response is built:
 //   order_id     -> `order` (the CRM order; which one, and what is made, comes from SEED_PRODUCTION in the seed
-//                   shared with the CRM – ../shared/seed.js – so the CRM's cart line is the same kit / item)
+//                   shared with the CRM – ../shared/seed.ts – so the CRM's cart line is the same kit / item)
 //   cutter_id / sewer_id / packer_id -> workplace { id, name, scanner_id, employee }
 //   kit.fabric_id -> `kit.fabric_image` (the fabric photo from the Storage page)
 //   warehouse_item.id (a variant of a finished product) -> name / category / color / size / image
@@ -16,9 +16,85 @@ import { DEMO_PRODUCTS } from './products';
 import { DEMO_COMPONENT_TEMPLATES, DEMO_KIT_TEMPLATES, DEMO_KIT_SIZES, DEMO_KIT_OPTION_TEMPLATES } from './calculatorTemplates';
 import { PRODUCTION_NEWEST, PRODUCTION_STAGES, PRODUCTION_STAGE_STATUS, SEED_PRODUCTION } from '../shared/seed';
 import { toIso } from './vendors';
+import type { UnitCellRef } from '../shared/catalog/warehouse';
+import type { IsoDateTime, ProductionStage, ProductionStatus } from '../shared/types';
+
+export type WorkerRole = 'cutter' | 'sewer' | 'packer';
+
+export interface Workplace {
+    id: number;
+    role: WorkerRole;
+    name: string;
+    scanner_id: string;
+    employee: { id: number; first_name: string; last_name: string };
+}
+
+export interface ManufacturingComponent {
+    id: number;
+    name: string;
+    is_sewn: boolean;
+    is_packed: boolean;
+}
+
+export interface HistoryEntry {
+    id: number;
+    created: IsoDateTime;
+    text: string;
+}
+
+/** A cut of a fabric roll for the order. */
+export interface ManufacturingCost {
+    id: number;
+    used_length: number;
+    cutter_id: number | null;
+    fabric_id: number;
+    fabric_roll_id: number;
+}
+
+/** A production order, stored by ids (see the top of this file). */
+export interface ManufacturingOrder {
+    id: number;
+    /** The CRM order. */
+    order_id: number;
+    created: IsoDateTime;
+    modified: IsoDateTime;
+    status: ProductionStatus;
+    comment: string | null;
+    kit: {
+        id: number;
+        name: string;
+        fabric: string;
+        fabric_id: number;
+        type: string;
+        component: ManufacturingComponent[];
+        option: { id: number; name: string }[];
+    } | null;
+    /** A finished product: its variant id, and once picked, the cell and unit it was taken from. */
+    warehouse_item: { id: number; cell: UnitCellRef | null; unit_id: number | null; is_packed: boolean } | null;
+    cutter_id: number | null;
+    sewer_id: number | null;
+    packer_id: number | null;
+    costs: ManufacturingCost[];
+    history: HistoryEntry[];
+}
+
+/** How a seed order got where it is (see SPECS). */
+interface Scenario {
+    comment?: string;
+    /** Who is assigned to the stage the order waits for / is on. */
+    assign?: number;
+    cutter?: number;
+    sewer?: number;
+    packer?: number;
+    /** Rolls already cut, components sewn / packed, item picked – before the stage is finished. */
+    costs?: number;
+    sewn?: number;
+    packed?: number;
+    picked?: boolean;
+}
 
 const rand = mulberry32(13102026);
-const randInt = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
+const randInt = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) + min;
 
 const HEX = '0123456789abcdef';
 const uuid = () => [8, 4, 4, 4, 12].map((n) => Array.from({ length: n }, () => HEX[randInt(0, 15)]).join('')).join('-');
@@ -29,14 +105,14 @@ const uuid = () => [8, 4, 4, 4, 12].map((n) => Array.from({ length: n }, () => H
 // so every workplace has the same id as its employee. Demo users 5 / 6 / 8 log in through the Auth page;
 // the other employees exist only to show orders that belong to someone else.
 
-const WORKPLACE_NAMES = {
+const WORKPLACE_NAMES: Record<WorkerRole, string> = {
     cutter: 'Робоче місце закрійника',
     sewer: 'Робоче місце швачки',
     packer: 'Робоче місце пакувальника',
 };
 
 // [employee id, role, first_name, last_name]
-const EMPLOYEES = [
+const EMPLOYEES: [number, WorkerRole, string, string][] = [
     [5, 'cutter', 'Андрій', 'Мельник'],
     [6, 'sewer', 'Оксана', 'Ткаченко'],
     [8, 'packer', 'Віктор', 'Кравчук'],
@@ -46,7 +122,7 @@ const EMPLOYEES = [
     [24, 'packer', 'Олег', 'Руденко'],
 ];
 
-export const DEMO_WORKPLACES = EMPLOYEES.map(([id, role, first_name, last_name]) => ({
+export const DEMO_WORKPLACES: Workplace[] = EMPLOYEES.map(([id, role, first_name, last_name]) => ({
     id,
     role,
     name: WORKPLACE_NAMES[role],
@@ -55,19 +131,19 @@ export const DEMO_WORKPLACES = EMPLOYEES.map(([id, role, first_name, last_name])
 }));
 
 /** The demo user's workplace that takes over an order handed to the next stage. */
-export const DEMO_STAGE_WORKER = { cutter: 5, sewer: 6, packer: 8 };
+export const DEMO_STAGE_WORKER: Record<WorkerRole, number> = { cutter: 5, sewer: 6, packer: 8 };
 
 const OTHER = { cutter: 21, sewer: [22, 23], packer: 24 };
 
 // ---- History texts -------------------------------------------------------------------------------
 // "CRM Замовлення №1666 / 22.04.26 12:45 / Очікує пошивки" – newest first, as the original API sent them.
 
-const pad = (n) => String(n).padStart(2, '0');
-const historyDate = (iso) => {
+const pad = (n: number) => String(n).padStart(2, '0');
+const historyDate = (iso: IsoDateTime) => {
     const d = new Date(iso);
     return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${String(d.getFullYear()).slice(2)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-export const historyText = (crmOrderId, iso, text) => `CRM Замовлення №${crmOrderId} / ${historyDate(iso)} / ${text}`;
+export const historyText = (crmOrderId: number, iso: IsoDateTime, text: string) => `CRM Замовлення №${crmOrderId} / ${historyDate(iso)} / ${text}`;
 
 export const HISTORY = {
     created: 'Створено',
@@ -80,15 +156,15 @@ export const HISTORY = {
     toPacker: 'Передано пакувальнику',
     shipmentReady: 'Готово до відправки',
     delivered: 'Доставлено',
-    componentSewn: (name) => `Компонент ${name} пошито`,
-    componentPacked: (name) => `Компонент ${name} спаковано`,
-    itemPacked: (name) => `Товар ${name} спаковано`,
+    componentSewn: (name: string) => `Компонент ${name} пошито`,
+    componentPacked: (name: string) => `Компонент ${name} спаковано`,
+    itemPacked: (name: string) => `Товар ${name} спаковано`,
 };
 
 // ---- Seed generation -------------------------------------------------------------------------------
 
-const componentName = (id) => DEMO_COMPONENT_TEMPLATES.find((c) => c.id === id)?.name || '–';
-const kitSizeName = (id) => DEMO_KIT_SIZES.find((s) => s.id === id)?.name || '';
+const componentName = (id: number) => DEMO_COMPONENT_TEMPLATES.find((c) => c.id === id)?.name || '–';
+const kitSizeName = (id: number) => DEMO_KIT_SIZES.find((s) => s.id === id)?.name || '';
 
 const COMMENTS = [
     'Терміново, клієнт чекає до п\'ятниці',
@@ -107,7 +183,7 @@ let nextCostId = 1;
 const NEWEST = PRODUCTION_NEWEST;
 const HOUR = 60 * 60 * 1000;
 
-const later = (iso, minHours, maxHours) =>
+const later = (iso: IsoDateTime, minHours: number, maxHours: number) =>
     toIso(new Date(new Date(iso).getTime() + randInt(minHours * 60, maxHours * 60) * 60 * 1000));
 
 /**
@@ -115,27 +191,28 @@ const later = (iso, minHours, maxHours) =>
  *   awaitingCutting | onCut | awaitingSewing | onSewing | awaitingPackaging | onPackaging | shipmentReady | delivered
  * `spec` holds the scenario: `assign` overrides who is assigned to the stage the order is waiting for / working on.
  */
-const buildOrder = (scenario, index) => {
+// the seed's catalog lookups always succeed (SEED_PRODUCTION is built from the same catalog): `!` below
+const buildOrder = (scenario: Scenario, index: number): ManufacturingOrder => {
     const production = SEED_PRODUCTION[index];
     const spec = { ...scenario, stage: production.stage };
     const id = nextId++;
     if (id !== production.id) throw new Error(`manufacturing seed: id ${id} != shared production id ${production.id}`);
     const crmOrder = { id: production.order_id };
     const created = toIso(new Date(NEWEST - index * 10 * HOUR - randInt(0, 120) * 60 * 1000));
-    const history = [];
+    const history: HistoryEntry[] = [];
     let time = created;
-    const log = (text, min = 1, max = 20) => {
+    const log = (text: string, min = 1, max = 20) => {
         time = later(time, min, max);
         history.unshift({ id: nextHistoryId++, created: time, text: historyText(crmOrder.id, time, text) });
     };
     history.push({ id: nextHistoryId++, created, text: historyText(crmOrder.id, created, HISTORY.created) });
 
-    const order = {
+    const order: ManufacturingOrder = {
         id,
         order_id: crmOrder.id,
         created,
         modified: created,
-        status: '',
+        status: STAGE_STATUS[spec.stage], // set again at the end, as the original did
         comment: spec.comment ?? null,
         kit: null,
         warehouse_item: null,
@@ -146,13 +223,14 @@ const buildOrder = (scenario, index) => {
         history,
     };
 
-    const reached = (stage) => STAGES.indexOf(spec.stage) >= STAGES.indexOf(stage);
+    const reached = (stage: ProductionStage) => STAGES.indexOf(spec.stage) >= STAGES.indexOf(stage);
 
     if (production.kit) {
-        const template = DEMO_KIT_TEMPLATES.find((k) => k.id === production.kit.kit_template_id);
-        const fabric = DEMO_FABRICS.find((f) => f.id === production.kit.fabric_id);
-        const options = production.kit.option.map((optionId) => DEMO_KIT_OPTION_TEMPLATES.find((o) => o.id === optionId));
-        order.kit = {
+        const { kit } = production;
+        const template = DEMO_KIT_TEMPLATES.find((k) => k.id === kit.kit_template_id)!;
+        const fabric = DEMO_FABRICS.find((f) => f.id === kit.fabric_id)!;
+        const options = kit.option.map((optionId) => DEMO_KIT_OPTION_TEMPLATES.find((o) => o.id === optionId)!);
+        const orderKit = {
             id: 600 + id,
             name: `${fabric.name} - ${template.short_name}`,
             fabric: `A: ${fabric.name}`,
@@ -166,6 +244,7 @@ const buildOrder = (scenario, index) => {
             })),
             option: options.map(({ id: optionId, name }) => ({ id: optionId, name })),
         };
+        order.kit = orderKit;
 
         log(HISTORY.awaitingCutting, 0, 2);
         if (reached('onCut')) {
@@ -197,8 +276,8 @@ const buildOrder = (scenario, index) => {
             order.sewer_id = spec.assign;
         }
 
-        const sewnCount = reached('awaitingPackaging') ? order.kit.component.length : (spec.sewn ?? 0);
-        order.kit.component.slice(0, sewnCount).forEach((c) => {
+        const sewnCount = reached('awaitingPackaging') ? orderKit.component.length : (spec.sewn ?? 0);
+        orderKit.component.slice(0, sewnCount).forEach((c) => {
             c.is_sewn = true;
             log(HISTORY.componentSewn(c.name), 0, 3);
         });
@@ -211,15 +290,16 @@ const buildOrder = (scenario, index) => {
             order.packer_id = spec.assign;
         }
 
-        const packedCount = reached('shipmentReady') ? order.kit.component.length : (spec.packed ?? 0);
-        order.kit.component.slice(0, packedCount).forEach((c) => {
+        const packedCount = reached('shipmentReady') ? orderKit.component.length : (spec.packed ?? 0);
+        orderKit.component.slice(0, packedCount).forEach((c) => {
             c.is_packed = true;
             log(HISTORY.componentPacked(c.name), 0, 2);
         });
     } else {
         // finished product from the warehouse: goes straight to packaging
-        const product = DEMO_PRODUCTS.find((p) => p.id === production.warehouse_item.product_id);
-        const variant = product.types.find((t) => t.id === production.warehouse_item.type_id);
+        const item = production.warehouse_item!;
+        const product = DEMO_PRODUCTS.find((p) => p.id === item.product_id)!;
+        const variant = product.types.find((t) => t.id === item.type_id)!;
         const unit = reached('shipmentReady') || spec.picked ? variant.units[0] : null;
         order.warehouse_item = {
             id: variant.id,
@@ -252,9 +332,9 @@ const STAGE_STATUS = PRODUCTION_STAGE_STATUS;
 
 // Newest first. Each demo role gets: orders in "Мої активні", queue orders already assigned to them
 // (open from "Всі доступні"), and queue orders that are unassigned or belong to a colleague (read-only).
-// What each one makes, its stage and its CRM order are SEED_PRODUCTION[i] (../shared/seed.js, same order);
+// What each one makes, its stage and its CRM order are SEED_PRODUCTION[i] (../shared/seed.ts, same order);
 // the comments name them. Only the scenario lives here.
-const SPECS = [
+const SPECS: Scenario[] = [
     // --- Закрійник (demo_cutter, id 5) ---
     {}, // kit 10, на крійці
     { comment: COMMENTS[0] }, // kit 12 + сумка-чохол, на крійці

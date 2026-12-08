@@ -1,11 +1,12 @@
 import { http, HttpResponse } from 'msw';
-import { API, withAuth, isSet, toBoolOrUndefined, notFound } from './utils';
+import { API, withAuth, isSet, toBoolOrUndefined, notFound, jsonBody } from './utils';
 import { getCollection } from '../db';
 import { DEMO_PRIVAT_PAYMENTS } from '../data/privatPayments';
 import {
     linkedBillIds, loadCrmOrderViews, loadSharedBills, loadSharedOrders, nowIso, resolveBillAssets, saveSharedBills,
     saveSharedOrders, updatePaidStatus,
 } from '../data/crmShared';
+import type { PaymentBill, ReceiptApproval } from '../shared/types';
 
 // Response shapes follow the original API, as consumed by PaymentForCRM.jsx and CRMPaymentInfo.jsx:
 //   GET   /accounting/payment_bill/       -> { count, next, previous, results }  (table rows, page_size per page)
@@ -14,24 +15,24 @@ import {
 //                                            approving also marks the bill paid (and its order, by the CRM's rule),
 //                                            declining marks an unpaid bill not paid – both as in the CRM
 // Bills (and the orders / customers they belong to) are shared with the CRM demo and re-read on every request
-// (see ../data/crmShared.js); the "Оплата замовлень" page links Privat payments to the same bills.
+// (see ../data/crmShared.ts); the "Оплата замовлень" page links Privat payments to the same bills.
 
-const APPROVAL_VALUES = ['APPROVED', 'DECLINED'];
+const APPROVAL_VALUES: unknown[] = ['APPROVED', 'DECLINED'];
 
 const payments = () => getCollection('privatPayments', DEMO_PRIVAT_PAYMENTS);
 
-const findBill = (bills, id) => bills.find((b) => b.id === Number(id));
+const findBill = (bills: PaymentBill[], id: string) => bills.find((b) => b.id === Number(id));
 
-const toResponse = ({ order_id, ...bill }) => ({ ...resolveBillAssets(bill), order: order_id });
+const toResponse = ({ order_id, ...bill }: PaymentBill) => ({ ...resolveBillAssets(bill), order: order_id });
 
-const includesCI = (value, needle) => String(value ?? '').toLowerCase().includes(needle);
+const includesCI = (value: unknown, needle: string) => String(value ?? '').toLowerCase().includes(needle);
 
-const badRequest = (detail) => HttpResponse.json(detail, { status: 400 });
+const badRequest = (detail: Record<string, unknown>) => HttpResponse.json(detail, { status: 400 });
 
 export const crmPaymentHandlers = [
     http.get(`${API}/accounting/payment_bill/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const param = (key) => (isSet(q.get(key)) ? q.get(key).trim() : '');
+        const param = (key: string) => (isSet(q.get(key)) ? q.get(key)!.trim() : '');
 
         const search = param('search').toLowerCase();
         const type = param('type');
@@ -82,7 +83,7 @@ export const crmPaymentHandlers = [
         const bill = findBill(bills, params.id);
         if (!bill) return notFound();
 
-        const { customer_receipt_approved: value } = await request.json();
+        const { customer_receipt_approved: value } = await jsonBody<{ customer_receipt_approved?: unknown }>(request);
         if (!APPROVAL_VALUES.includes(value)) {
             return badRequest({ customer_receipt_approved: [`"${value}" is not a valid choice.`] });
         }
@@ -90,7 +91,8 @@ export const crmPaymentHandlers = [
             return badRequest({ customer_receipt_approved: ['The payment has already been processed.'] });
         }
 
-        bill.customer_receipt_approved = value;
+        // one of APPROVAL_VALUES (checked above)
+        bill.customer_receipt_approved = value as ReceiptApproval;
         // an approved receipt means the money arrived: the bill is paid, as when the CRM approves it
         if (value === 'APPROVED' && bill.status !== 'PAID') {
             bill.status = 'PAID';

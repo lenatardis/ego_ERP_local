@@ -1,6 +1,6 @@
 // Seed data for the Storage / Fabrics page (the original backend is unavailable).
 // Record shapes mirror the original API, as consumed by FabricComposition.jsx,
-// EditableFabricTable.jsx and NewFabric.jsx; served by src/mocks/handlers/fabrics.js.
+// EditableFabricTable.jsx and NewFabric.jsx; served by src/mocks/handlers/fabrics.ts.
 // Data is generated with a seeded PRNG so it is identical on every reload.
 
 import { WAREHOUSES, rollCellAt } from './warehouse';
@@ -207,7 +207,7 @@ const makeCode = (used: Set<string>) => {
     return code;
 };
 
-// rolls are kept on racks A–C of the shared warehouse structure (src/mocks/data/warehouse.js)
+// rolls are kept on racks A–C of the shared warehouse structure (src/mocks/data/warehouse.ts)
 const RACKS: { name: string; warehouse: Warehouse }[] = WAREHOUSES.flatMap((w) => ['A', 'B', 'C'].map((name) => ({ name, warehouse: w })));
 
 let nextRollId = 1;

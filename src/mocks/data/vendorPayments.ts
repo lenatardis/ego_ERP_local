@@ -1,16 +1,40 @@
 // Seed data for the "Взаєморозрахунок з постачальниками" page (the original backend is unavailable).
 // Record shapes mirror the original API, as consumed by PaymentForVendors.jsx and NewVendorPayment.jsx;
-// served by src/mocks/handlers/vendorPayments.js. Vendors and arrivals are stored by id and expanded
+// served by src/mocks/handlers/vendorPayments.ts. Vendors and arrivals are stored by id and expanded
 // into nested objects when a response is built.
 // Data is generated with a seeded PRNG so it is identical on every reload.
 
 import { mulberry32 } from './fabrics';
 import { money } from './vendors';
 import { DEMO_FABRIC_ARRIVALS } from './fabricArrivals';
+import type { IsoDateTime, Money } from '../shared/types';
+
+/** A payment to a vendor ("Взаєморозрахунок з постачальниками"); vendor and arrival by id. */
+export interface VendorPayment {
+    id: number;
+    /** BANK | CASH | OTHER, stored as the form sends it */
+    source: string;
+    /** YYYY-MM-DD */
+    operation_date: string;
+    payer_account: string;
+    recipient_account: string;
+    payer: string;
+    vendor_id: number | null;
+    fabric_arrival_id: number | null;
+    /** UNPAID | WAIT_FOR_PAY | PAID */
+    status: string;
+    document: string | null;
+    uah_amount: Money | null;
+    usd_amount: Money | null;
+    exchange_rate: string | null;
+    comment: string;
+    created: IsoDateTime;
+    deleted_at: IsoDateTime | null;
+}
 
 const rand = mulberry32(14092026);
-const randInt = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
-const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const randInt = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) + min;
+const pick = <T>(arr: T[]): T => arr[Math.floor(rand() * arr.length)];
 
 const COMPANY_IBANS = [
     'UA213052990000026007015012345',
@@ -41,19 +65,19 @@ const COMMENTS = [
 const randomIban = () => `UA${randInt(10, 99)}${randInt(300000, 399999)}000002600${randInt(1e9, 9e9)}`;
 
 // every vendor has one account that receives all of its payments (bank, cash desk deposit or other)
-const vendorIbans = {};
-const vendorIban = (vendorId) => (vendorIbans[vendorId] ??= randomIban());
+const vendorIbans: Record<number, string> = {};
+const vendorIban = (vendorId: number) => (vendorIbans[vendorId] ??= randomIban());
 
-const pad = (n) => String(n).padStart(2, '0');
-const toIsoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const fromBackendDate = (s) => {
+const pad = (n: number) => String(n).padStart(2, '0');
+const toIsoDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fromBackendDate = (s: string) => {
     const [d, m, y] = s.split('.').map(Number);
     return new Date(y, m - 1, d);
 };
 
 // 1–3 payments per arrival, paid in the weeks after it; recent arrivals are more often still unpaid
-const buildPayments = () => {
-    const payments = [];
+const buildPayments = (): VendorPayment[] => {
+    const payments: Omit<VendorPayment, 'id' | 'created' | 'deleted_at'>[] = [];
 
     DEMO_FABRIC_ARRIVALS.forEach((arrival, index) => {
         const isRecent = index >= DEMO_FABRIC_ARRIVALS.length - 5;

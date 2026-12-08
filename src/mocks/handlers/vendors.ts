@@ -1,7 +1,8 @@
 import { http, HttpResponse } from 'msw';
 import { API, withAuth, isSet, toNumberOrNull, paginate, notFound } from './utils';
 import { getCollection, saveCollection, nextId } from '../db';
-import { DEMO_VENDORS, toIso, money } from '../data/vendors';
+import { DEMO_VENDORS, toIso, money, type Vendor } from '../data/vendors';
+import { jsonBody } from './utils';
 import { DEMO_VENDOR_PAYMENTS } from '../data/vendorPayments';
 
 // Response shapes follow the original API, as consumed by VendorManagement.jsx, VendorDebtList.jsx,
@@ -10,21 +11,23 @@ import { DEMO_VENDOR_PAYMENTS } from '../data/vendorPayments';
 //   POST   /vendor-invoices/vendors/       -> vendor
 //   PATCH  /vendor-invoices/vendors/:id/   -> vendor
 //   DELETE /vendor-invoices/vendors/:id/   -> 204
-// Changes are persisted in the visitor's browser (see src/mocks/db.js).
+// Changes are persisted in the visitor's browser (see src/mocks/db.ts).
 // `dept` is derived from vendor payments (Взаєморозрахунок з постачальниками), so the debt list always
 // matches that page: the vendor owes the sum of its payments that are not PAID yet.
 
 const COLLECTION = 'vendors';
-const EDITABLE_FIELDS = ['full_name', 'email', 'phone'];
+const EDITABLE_FIELDS = ['full_name', 'email', 'phone'] as const;
+
+type VendorBody = Partial<Pick<Vendor, 'full_name' | 'email' | 'phone'>>;
 
 const vendors = () => getCollection(COLLECTION, DEMO_VENDORS);
 const payments = () => getCollection('vendorPayments', DEMO_VENDOR_PAYMENTS);
-const findActive = (id) => vendors().find((v) => v.id === Number(id) && !v.deleted_at);
+const findActive = (id: string) => vendors().find((v) => v.id === Number(id) && !v.deleted_at);
 
 const OUTSTANDING_STATUSES = ['UNPAID', 'WAIT_FOR_PAY'];
 
 /** Vendor's debt from payments that are still outstanding (not paid, not deleted). */
-const debtOf = (vendorId) => {
+const debtOf = (vendorId: number) => {
     let uah = 0;
     let usd = 0;
     payments().forEach((p) => {
@@ -35,12 +38,12 @@ const debtOf = (vendorId) => {
     return { uah: money(uah), usd: money(usd), dept_paid_off: uah === 0 && usd === 0 };
 };
 
-const serialize = (vendor) => ({ ...vendor, dept: debtOf(vendor.id) });
+const serialize = (vendor: Vendor) => ({ ...vendor, dept: debtOf(vendor.id) });
 
 export const vendorHandlers = [
     http.get(`${API}/vendor-invoices/vendors/`, withAuth(({ request }) => {
         const q = new URL(request.url).searchParams;
-        const search = isSet(q.get('search')) ? q.get('search').trim().toLowerCase() : '';
+        const search = isSet(q.get('search')) ? q.get('search')!.trim().toLowerCase() : '';
         const uahMin = toNumberOrNull(q.get('uah_dept_min'));
         const uahMax = toNumberOrNull(q.get('uah_dept_max'));
         const usdMin = toNumberOrNull(q.get('usd_dept_min'));
@@ -73,13 +76,14 @@ export const vendorHandlers = [
     })),
 
     http.post(`${API}/vendor-invoices/vendors/`, withAuth(async ({ request }) => {
-        const { full_name, email = '', phone } = await request.json();
+        const { full_name, email = '', phone } = await jsonBody<VendorBody>(request);
         const now = toIso(new Date());
-        const vendor = {
+        const vendor: Vendor = {
             id: nextId(vendors()),
-            full_name,
+            // the form requires both
+            full_name: full_name!,
             email,
-            phone,
+            phone: phone!,
             created: now,
             modified: now,
             deleted_at: null,
@@ -95,9 +99,10 @@ export const vendorHandlers = [
         const vendor = findActive(params.id);
         if (!vendor) return notFound();
 
-        const payload = await request.json();
+        const payload = await jsonBody<VendorBody | null>(request);
         EDITABLE_FIELDS.forEach((key) => {
-            if (payload?.[key] !== undefined) vendor[key] = payload[key];
+            const value = payload?.[key];
+            if (value !== undefined) vendor[key] = value;
         });
         vendor.modified = toIso(new Date());
         saveCollection(COLLECTION);
