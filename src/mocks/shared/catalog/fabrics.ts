@@ -4,15 +4,17 @@
 // Data is generated with a seeded PRNG so it is identical on every reload.
 
 import { WAREHOUSES, rollCellAt } from './warehouse';
+import type { RollCellRef, Warehouse } from './warehouse';
+import type { Rng } from '../types';
 import { APP_BASE_URL } from '../../appBaseUrl';
 
 const FABRICS_COUNT = 56;
 const IN_STOCK_COUNT = 8; // the first fabrics have rolls from the main PRNG (manufacturing seeds rely on them)
 // Most of the other fabrics also have rolls (separate PRNG, so codes and other seed data stay unchanged);
 // every 7th one stays out of stock.
-const isOutOfStock = (index) => index >= IN_STOCK_COUNT && index % 7 === 6;
+const isOutOfStock = (index: number) => index >= IN_STOCK_COUNT && index % 7 === 6;
 
-export const mulberry32 = (seed) => () => {
+export const mulberry32 = (seed: number): Rng => () => {
     seed |= 0;
     seed = (seed + 0x6D2B79F5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -22,11 +24,54 @@ export const mulberry32 = (seed) => () => {
 
 const rand = mulberry32(20240517);
 const randExtra = mulberry32(7785);
-const randInt = (min, max, rng = rand) => Math.floor(rng() * (max - min + 1)) + min;
-const randIntExtra = (min, max) => randInt(min, max, randExtra);
-const pick = (arr, rng = rand) => arr[Math.floor(rng() * arr.length)];
+const randInt = (min: number, max: number, rng: Rng = rand) => Math.floor(rng() * (max - min + 1)) + min;
+const randIntExtra = (min: number, max: number) => randInt(min, max, randExtra);
+const pick = <T>(arr: readonly T[], rng: Rng = rand): T => arr[Math.floor(rng() * arr.length)];
 
-export const FABRIC_TYPES = [
+export type FabricPattern = 'plain' | 'stripe' | 'sheen' | 'print' | 'grid' | 'dots' | 'check' | 'crinkle';
+
+/** A warehouse fabric type (the ERP's 8; kits use the CRM product types – pricing.ts links them). */
+export interface FabricType {
+    id: number;
+    type: string;
+    /** Look of the procedural "photo". */
+    pattern: FabricPattern;
+}
+
+export type RollStatus = 'NEW' | 'OPENED';
+
+export interface FabricRoll {
+    id: number;
+    /** Fabric id. */
+    fabric: number;
+    status: RollStatus;
+    /** Metres. */
+    current_length: number;
+    cell: RollCellRef;
+}
+
+export interface Fabric {
+    id: number;
+    /** The fabric code, e.g. "7785F". */
+    name: string;
+    description: string;
+    type: { id: number; type: string };
+    /** Tag ids. */
+    tags: number[];
+    /** Which sides of a component it can be (A, B or both). */
+    mono_fabric_type: string[];
+    is_available: boolean;
+    images: string[];
+    /** Metres left on opened rolls. */
+    opened_length_remainder: number;
+    new_fabricrolls_remainder: number;
+    /** Metres on new (closed) rolls. */
+    new_length_remainder: number;
+}
+
+type Remainders = Pick<Fabric, 'opened_length_remainder' | 'new_fabricrolls_remainder' | 'new_length_remainder'>;
+
+export const FABRIC_TYPES: FabricType[] = [
     { id: 1, type: 'Бязь', pattern: 'plain' },
     { id: 2, type: 'Страйп-сатин', pattern: 'stripe' },
     { id: 3, type: 'Сатин', pattern: 'sheen' },
@@ -38,7 +83,7 @@ export const FABRIC_TYPES = [
 ];
 
 // Tag list from the original server (misspelled duplicates dropped).
-export const FABRIC_TAGS = [
+export const FABRIC_TAGS: { id: number; name: string }[] = [
     { id: 1, name: 'дитяче' },
     { id: 2, name: 'транспортна тематика' },
     { id: 3, name: 'дитячий Тачка Маквін' },
@@ -96,7 +141,7 @@ export const FABRIC_TAGS = [
     { id: 55, name: 'абстракція' },
 ];
 
-const COLORS = [
+const COLORS: [base: string, accent: string][] = [
     ['#e8dccb', '#cdbba1'], ['#f3f0ea', '#d9d3c7'], ['#c9d6df', '#8fa6b8'],
     ['#dfe8d8', '#a9bf9c'], ['#efd9d6', '#cf9f98'], ['#d8d2e6', '#a79bc6'],
     ['#2f3b4c', '#4d5d74'], ['#f2e3c2', '#d8b872'], ['#bcc7c0', '#7d9187'],
@@ -105,7 +150,7 @@ const COLORS = [
 
 // ---- Fabric "photos": small procedural SVG textures, one look per category ----
 
-const patternSvg = (pattern, [base, accent]) => {
+const patternSvg = (pattern: FabricPattern, [base, accent]: [string, string]) => {
     switch (pattern) {
         case 'stripe':
             return `<pattern id="p" width="14" height="10" patternUnits="userSpaceOnUse"><rect width="7" height="10" fill="${accent}" opacity=".35"/></pattern>`;
@@ -128,7 +173,7 @@ const patternSvg = (pattern, [base, accent]) => {
     }
 };
 
-const makeFabricImage = (pattern, colors) => {
+const makeFabricImage = (pattern: FabricPattern, colors: [string, string]) => {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200">`
         + `<defs>${patternSvg(pattern, colors)}</defs>`
         + `<rect width="200" height="200" fill="${colors[0]}"/>`
@@ -142,7 +187,7 @@ const makeFabricImage = (pattern, colors) => {
 
 const DEMO_MEDIA_URL = `${APP_BASE_URL}demo/media`;
 
-const FABRIC_PHOTOS = [
+const FABRIC_PHOTOS: [code: string, tagId: number][] = [
     ['1M', 23], ['10M', 46], ['3M', 48], ['829Z', 20], ['8M', 24], ['9M', 21],
     ['12M', 7], ['2M', 39], ['4M', 49], ['7M', 22], ['11M', 46],
 ];
@@ -150,8 +195,8 @@ const FABRIC_PHOTOS = [
 // ---- Generation ----
 
 const CODE_CHARS = '0123456789ABCDEFGHJKLMNPRSTUVWXYZ';
-const makeCode = (used) => {
-    let code;
+const makeCode = (used: Set<string>) => {
+    let code: string;
     do {
         // mostly digits with an occasional letter, e.g. "7785F"
         code = Array.from({ length: 5 }, () => (rand() < 0.75
@@ -163,10 +208,10 @@ const makeCode = (used) => {
 };
 
 // rolls are kept on racks A–C of the shared warehouse structure (src/mocks/data/warehouse.js)
-const RACKS = WAREHOUSES.flatMap((w) => ['A', 'B', 'C'].map((name) => ({ name, warehouse: w })));
+const RACKS: { name: string; warehouse: Warehouse }[] = WAREHOUSES.flatMap((w) => ['A', 'B', 'C'].map((name) => ({ name, warehouse: w })));
 
 let nextRollId = 1;
-const makeRoll = (fabricId, status, length, rng = rand) => {
+const makeRoll = (fabricId: number, status: RollStatus, length: number, rng: Rng = rand): FabricRoll => {
     const rack = pick(RACKS, rng);
     const cellNumber = randInt(1, 12, rng);
     return {
@@ -179,25 +224,25 @@ const makeRoll = (fabricId, status, length, rng = rand) => {
 };
 
 /** Storage remainders of a fabric, derived from its rolls (also after arrivals / cutting change them). */
-export const recountFabricRemainders = (fabric, rolls) => {
+export const recountFabricRemainders = (fabric: Remainders, rolls: FabricRoll[]): void => {
     const newRolls = rolls.filter((r) => r.status === 'NEW');
     fabric.opened_length_remainder = rolls.filter((r) => r.status === 'OPENED').reduce((s, r) => s + r.current_length, 0);
     fabric.new_fabricrolls_remainder = newRolls.length;
     fabric.new_length_remainder = newRolls.reduce((s, r) => s + r.current_length, 0);
 };
 
-const usedCodes = new Set();
+const usedCodes = new Set<string>();
 const MONO_TYPES = [['A'], ['B'], ['A', 'B']];
 
-export const DEMO_FABRICS = [];
-export const DEMO_FABRIC_ROLLS = {}; // fabricId -> rolls[]
+export const DEMO_FABRICS: Fabric[] = [];
+export const DEMO_FABRIC_ROLLS: Record<number, FabricRoll[]> = {}; // fabricId -> rolls[]
 
 for (let i = 0; i < FABRICS_COUNT; i++) {
     const id = i + 1;
     const type = FABRIC_TYPES[i % FABRIC_TYPES.length];
     const colors = pick(COLORS);
 
-    const rolls = [];
+    const rolls: FabricRoll[] = [];
     if (i < IN_STOCK_COUNT) {
         const closedCount = randInt(1, 9);
         for (let r = 0; r < closedCount; r++) rolls.push(makeRoll(id, 'NEW', randInt(40, 60)));

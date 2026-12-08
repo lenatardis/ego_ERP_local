@@ -5,12 +5,13 @@
 // Data is generated with a seeded PRNG so it is identical on every reload.
 
 import { mulberry32 } from './fabrics';
+import type { IsoDateTime, Money } from '../types';
 
 const rand = mulberry32(5112020);
-const randInt = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
+const randInt = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) + min;
 
 // [full_name, email, phone]
-const VENDOR_SPECS = [
+const VENDOR_SPECS: [full_name: string, email: string, phone: string][] = [
     ['ТОВ "Текстиль-Контакт"', 'sales@textile-contact.com.ua', '+380442390415'],
     ['ФОП Коваленко Ірина Василівна', 'kovalenko.iryna@gmail.com', '+380672145830'],
     ['ТОВ "Вілана Текстиль"', 'opt@vilana.ua', '+380577285501'],
@@ -45,16 +46,26 @@ const VENDOR_SPECS = [
     ['ФОП Литвиненко Сергій Михайлович', 'lytvynenko.sm@ukr.net', '+380687420193'],
 ];
 
-const pad = (n) => String(n).padStart(2, '0');
-export const toIso = (d) =>
+const pad = (n: number) => String(n).padStart(2, '0');
+export const toIso = (d: Date): IsoDateTime =>
     `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-export const money = (n) => n.toFixed(2);
+export const money = (n: number): Money => n.toFixed(2);
 
 // spread creation dates over the last ~2 years, oldest first
 const SEED_START = new Date(2024, 9, 1, 9, 0, 0).getTime();
 const SEED_STEP = 20 * 24 * 60 * 60 * 1000;
 
-export const DEMO_VENDORS = VENDOR_SPECS.map(([full_name, email, phone], i) => {
+export interface Vendor {
+    id: number;
+    full_name: string;
+    email: string;
+    phone: string;
+    created: IsoDateTime;
+    modified: IsoDateTime;
+    deleted_at: IsoDateTime | null;
+}
+
+export const DEMO_VENDORS: Vendor[] = VENDOR_SPECS.map(([full_name, email, phone], i) => {
     const created = new Date(SEED_START + i * SEED_STEP + randInt(0, 8 * 60) * 60 * 1000);
     const modified = new Date(created.getTime() + randInt(0, 90) * 24 * 60 * 60 * 1000);
     return {

@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "check:shared": "node scripts/check-shared-seed.mjs",
+    "typecheck": "tsc --noEmit",
     "check:i18n": "node scripts/check-i18n.mjs",
     "same-origin": "node scripts/same-origin.mjs"
   },
@@ -41,6 +42,7 @@
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^16.0.0",
+    "typescript": "4.9.5",
     "vite": "^6.3.5"
   },
   "msw": {

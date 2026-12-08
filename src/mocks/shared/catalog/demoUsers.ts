@@ -5,7 +5,39 @@
 
 const DEMO_PASSWORD = 'DemoPass123';
 
-const makeUser = (id, roleLabel, username, first_name, last_name, groups, extra = {}) => ({
+/** An ERP user's profile, as GET /users/ answered it. */
+export interface UserProfile {
+    id: number;
+    created: string;
+    email: string;
+    first_name: string;
+    /** Role names the ERP's UI checks ('Бухгалтер', 'Закрійник', …); empty for the administrator. */
+    groups: string[];
+    is_staff: boolean;
+    is_superuser: boolean;
+    last_login: string | null;
+    last_name: string;
+    middle_name: string;
+    photo: string | null;
+    url: string | null;
+    username: string;
+}
+
+export interface DemoUser {
+    id: number;
+    /** Shown in the login form's role picker. */
+    roleLabel: string;
+    username: string;
+    password: string;
+    profile: UserProfile;
+}
+
+export type TokenType = 'access' | 'refresh';
+
+const makeUser = (
+    id: number, roleLabel: string, username: string, first_name: string, last_name: string, groups: string[],
+    extra: Partial<UserProfile> = {},
+): DemoUser => ({
     id,
     roleLabel,
     username,
@@ -28,7 +60,7 @@ const makeUser = (id, roleLabel, username, first_name, last_name, groups, extra 
     },
 });
 
-export const DEMO_USERS = [
+export const DEMO_USERS: DemoUser[] = [
     makeUser(1, 'Адміністратор (повний доступ)', 'demo_admin', 'Олександр', 'Демченко', [],
         { is_staff: true, is_superuser: true }),
     makeUser(3, 'Бухгалтер', 'demo_accountant', 'Ірина', 'Бондар', ['Бухгалтер']),
@@ -38,24 +70,24 @@ export const DEMO_USERS = [
     makeUser(4, 'Комірник (менеджер складу)', 'demo_storage', 'Петро', 'Савчук', ['Комірник']),
 ];
 
-export const findDemoUserByCredentials = (username, password) =>
+export const findDemoUserByCredentials = (username: string | null | undefined, password: string): DemoUser | null =>
     DEMO_USERS.find((u) => u.username === username?.trim() && u.password === password) || null;
 
-export const findDemoUserById = (id) =>
+export const findDemoUserById = (id: number | string): DemoUser | null =>
     DEMO_USERS.find((u) => String(u.id) === String(id)) || null;
 
 // Tokens are JWT-shaped (unsigned) because the Orders pages read `user_id` from the access token payload
 // (Orders.helpers.js / Order.jsx getUserIdFromToken), as they did with the original backend's JWTs.
-const base64Url = (value) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const makeDemoJwt = (id, token_type) => `${base64Url({ alg: 'none', typ: 'JWT' })}.${base64Url({ token_type, user_id: Number(id) })}.demo`;
+const base64Url = (value: object) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const makeDemoJwt = (id: number | string, token_type: TokenType) => `${base64Url({ alg: 'none', typ: 'JWT' })}.${base64Url({ token_type, user_id: Number(id) })}.demo`;
 
-export const makeDemoTokens = (id) => ({
+export const makeDemoTokens = (id: number | string): { access_token: string; refresh_token: string } => ({
     access_token: makeDemoJwt(id, 'access'),
     refresh_token: makeDemoJwt(id, 'refresh'),
 });
 
 /** User id from a demo token of the given type, or null. Accepts the earlier `demo-<type>-<id>` format too. */
-export const parseDemoToken = (token, token_type) => {
+export const parseDemoToken = (token: string | null | undefined, token_type: TokenType): string | null => {
     const legacy = new RegExp(`^demo-${token_type}-(\\d+)$`).exec(token || '');
     if (legacy) return legacy[1];
     try {

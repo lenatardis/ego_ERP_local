@@ -10,11 +10,12 @@
 
 import { mulberry32 } from './fabrics';
 import { toIso } from './vendors';
+import type { Pricelist, PricelistStatus, PriceOwner, Source } from '../types';
 
 const rand = mulberry32(7032021);
-const randInt = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
+const randInt = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) + min;
 
-export const PRICE_COUNT_KEYS = [
+export const PRICE_COUNT_KEYS: PriceOwner[] = [
     'warehouse_item_type',
     'kit_template',
     'kit_option_template',
@@ -23,7 +24,7 @@ export const PRICE_COUNT_KEYS = [
 ];
 
 // [title, description, status, is_default, deleted]
-const PRICELIST_SPECS = [
+const PRICELIST_SPECS: [title: string, description: string, status: PricelistStatus, is_default: boolean, deleted: boolean][] = [
     ['Старий прайс 2024', 'Ціни до подорожчання тканин у 2025 році', 'DEPRECATED', false, true],
     ['Стандартний список', 'Список із стандартними цінами, з якого будуть братись ціни якщо немає іншого активного списку', 'ACTIVE', true, false],
     ['Оптовий', 'Ціни для оптових покупців від 10 комплектів', 'ACTIVE', false, false],
@@ -35,7 +36,7 @@ const PRICELIST_SPECS = [
 ];
 
 // [name, pricelist index in PRICELIST_SPECS, orders_count, deleted]
-const SOURCE_SPECS = [
+const SOURCE_SPECS: [name: string, plIndex: number, orders_count: number, deleted: boolean][] = [
     ['Viber-розсилка', 4, 12, false],
     ['Сайт', 1, 214, false],
     ['Інстаграм', 4, 167, false],
@@ -54,9 +55,9 @@ const SOURCE_SPECS = [
 const SEED_START = new Date(2024, 8, 2, 10, 0, 0).getTime();
 const DAY = 24 * 60 * 60 * 1000;
 
-const createdAt = (i, step) => new Date(SEED_START + i * step * DAY + randInt(0, 8 * 60) * 60 * 1000);
+const createdAt = (i: number, step: number) => new Date(SEED_START + i * step * DAY + randInt(0, 8 * 60) * 60 * 1000);
 
-export const DEMO_PRICELISTS = PRICELIST_SPECS.map(([title, description, status, is_default, deleted], i) => {
+export const DEMO_PRICELISTS: Pricelist[] = PRICELIST_SPECS.map(([title, description, status, is_default, deleted], i) => {
     const created = createdAt(i, 55);
     const modified = new Date(created.getTime() + randInt(0, 40) * DAY);
     return {
@@ -71,7 +72,7 @@ export const DEMO_PRICELISTS = PRICELIST_SPECS.map(([title, description, status,
     };
 });
 
-export const DEMO_SOURCES = SOURCE_SPECS.map(([name, plIndex, orders_count, deleted], i) => {
+export const DEMO_SOURCES: Source[] = SOURCE_SPECS.map(([name, plIndex, orders_count, deleted], i) => {
     const created = createdAt(i, 38);
     const modified = new Date(created.getTime() + randInt(0, 30) * DAY);
     return {

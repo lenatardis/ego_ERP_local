@@ -5,20 +5,74 @@
 
 import { mulberry32 } from './fabrics';
 import { WAREHOUSES, unitCellAt } from './warehouse';
+import type { UnitCellRef, Warehouse } from './warehouse';
 import { APP_BASE_URL } from '../../appBaseUrl';
 
 const rand = mulberry32(19031987);
-const randInt = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
-const pick = (arr) => arr[Math.floor(rand() * arr.length)];
+const randInt = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) + min;
+const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
 
-export const PRODUCT_CATEGORIES = [
+export interface ProductCategory {
+    id: number;
+    name: string;
+}
+export interface ProductColor {
+    id: number;
+    /** Shown to users (filters, location popup). */
+    name: string;
+    /** The swatch colour. */
+    hex: string;
+}
+/** Centimetres. */
+export interface ProductSize {
+    id: number;
+    width: number;
+    length: number;
+}
+
+/** Stock of a variant in one storage cell. */
+export interface ProductUnit {
+    id: number;
+    current_quantity: number;
+    cell: UnitCellRef;
+}
+
+/** A product variant (colour × size) – the "warehouse item type" prices belong to. */
+export interface ProductVariant {
+    id: number;
+    color: ProductColor;
+    size: ProductSize;
+    quantity: number;
+    units: ProductUnit[];
+}
+
+/** A finished product (warehouse item). */
+export interface Product {
+    id: number;
+    name: string;
+    category: ProductCategory;
+    images: string[];
+    types: ProductVariant[];
+}
+
+interface ProductSpec {
+    name: string;
+    category: number;
+    colors: number[];
+    sizes: number[];
+    /** Every variant has quantity 0 and no units. */
+    outOfStock?: boolean;
+    photo: string;
+}
+
+export const PRODUCT_CATEGORIES: ProductCategory[] = [
     { id: 1, name: 'Ковдра' },
     { id: 2, name: 'Подушка' },
     { id: 3, name: 'Наматрацник' },
 ];
 
 // `name` is shown to users (filters, location popup); `hex` is the swatch color rendered by ColorRow.
-export const PRODUCT_COLORS = [
+export const PRODUCT_COLORS: ProductColor[] = [
     { id: 1, name: 'Білий', hex: '#FFFFFF' },
     { id: 2, name: 'Бежевий', hex: '#C9A06E' },
     { id: 3, name: 'Сірий', hex: '#6B7280' },
@@ -28,7 +82,7 @@ export const PRODUCT_COLORS = [
     { id: 7, name: 'Салатовий', hex: '#9BD770' },
 ];
 
-export const PRODUCT_SIZES = [
+export const PRODUCT_SIZES: ProductSize[] = [
     // pillows
     { id: 1, width: 40, length: 60 },
     { id: 2, width: 50, length: 50 },
@@ -46,12 +100,12 @@ export const PRODUCT_SIZES = [
     { id: 12, width: 180, length: 200 },
 ];
 
-const colorById = (id) => PRODUCT_COLORS.find(c => c.id === id);
-const sizeById = (id) => PRODUCT_SIZES.find(s => s.id === id);
+const colorById = (id: number) => PRODUCT_COLORS.find(c => c.id === id)!;
+const sizeById = (id: number) => PRODUCT_SIZES.find(s => s.id === id)!;
 
 // colors / sizes are ids; photo -> public/demo/media/products/<photo>.jpg (the company's own product photos,
 // recolored to the product's first color where there was no original); outOfStock -> every variant has quantity 0 and no units
-const PRODUCT_SPECS = [
+const PRODUCT_SPECS: ProductSpec[] = [
     { name: 'Red Pillow', category: 2, colors: [6], sizes: [3], photo: 'red-pillow' },
     { name: 'Ковдра Холофайбер', category: 1, colors: [1, 2], sizes: [8, 9, 10], photo: 'blanket-holofiber' },
     { name: 'Ковдра ЕкоПух', category: 1, colors: [1], sizes: [8, 9], photo: 'blanket-ekopukh' },
@@ -72,15 +126,15 @@ const PRODUCT_SPECS = [
 // ---- Generation ----
 
 // units are kept on racks D–E of the shared warehouse structure (src/mocks/data/warehouse.js)
-const RACKS = WAREHOUSES.flatMap((w) => ['D', 'E'].map((name) => ({ name, warehouse: w })));
+const RACKS: { name: string; warehouse: Warehouse }[] = WAREHOUSES.flatMap((w) => ['D', 'E'].map((name) => ({ name, warehouse: w })));
 
 let nextUnitId = 1;
 let nextTypeId = 1;
 
 // Splits a variant's quantity across 1–3 storage cells.
-const makeUnits = (quantity) => {
+const makeUnits = (quantity: number): ProductUnit[] => {
     const parts = Math.min(quantity, randInt(1, 3));
-    const units = [];
+    const units: ProductUnit[] = [];
     let left = quantity;
     for (let i = 0; i < parts; i++) {
         const q = i === parts - 1 ? left : randInt(1, left - (parts - i - 1));
@@ -96,8 +150,8 @@ const makeUnits = (quantity) => {
     return units;
 };
 
-export const DEMO_PRODUCTS = PRODUCT_SPECS.map((spec, i) => {
-    const types = [];
+export const DEMO_PRODUCTS: Product[] = PRODUCT_SPECS.map((spec, i) => {
+    const types: ProductVariant[] = [];
     spec.colors.forEach(colorId => {
         spec.sizes.forEach(sizeId => {
             const quantity = spec.outOfStock ? 0 : randInt(3, 40);
@@ -111,7 +165,7 @@ export const DEMO_PRODUCTS = PRODUCT_SPECS.map((spec, i) => {
         });
     });
 
-    const category = PRODUCT_CATEGORIES.find(c => c.id === spec.category);
+    const category = PRODUCT_CATEGORIES.find(c => c.id === spec.category)!;
 
     return {
         id: i + 1,

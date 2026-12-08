@@ -8,9 +8,10 @@ import { fileURLToPath } from 'node:url';
 
 // files, or folders compared file by file (a file missing on either side fails the check)
 const SHARED_PATHS = [
-    'src/mocks/shared/seed.js',
+    'src/mocks/shared/seed.ts',
+    'src/mocks/shared/types.ts',
     'src/mocks/shared/catalog',
-    'src/mocks/shared/mswRecovery.js',
+    'src/mocks/shared/mswRecovery.ts',
     'public/demo/customer-receipt.svg',
     'public/demo/media',
     'scripts/same-origin.mjs',

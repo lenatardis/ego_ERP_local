@@ -80,7 +80,7 @@ const showReloadNotice = () => {
     document.body.append(notice);
 };
 
-const isOwnApiRequest = (input) => {
+const isOwnApiRequest = (input: RequestInfo | URL) => {
     try {
         const url = new URL(input instanceof Request ? input.url : String(input), window.location.href);
         return url.origin === window.location.origin && url.pathname.includes(API_PATH);
@@ -89,14 +89,14 @@ const isOwnApiRequest = (input) => {
     }
 };
 
-export const keepMocking = () => {
+export const keepMocking = (): void => {
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') reactivate();
     });
     window.addEventListener('focus', reactivate);
 
     const originalFetch = window.fetch.bind(window);
-    window.fetch = async (input, init) => {
+    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         const response = await originalFetch(input, init);
         const contentType = response.headers.get('content-type') || '';
         if (isOwnApiRequest(input) && response.status !== 204 && !contentType.includes('json')) {

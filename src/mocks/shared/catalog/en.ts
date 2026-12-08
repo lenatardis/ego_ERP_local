@@ -9,7 +9,7 @@
 // added in the ERP) is returned unchanged. Every English name is used once (the ERP maps names sent back in
 // English to the stored Ukrainian ones – its src/mocks/localize.js).
 
-export const CATALOG_EN = {
+export const CATALOG_EN: Record<string, string> = {
     // fabric types (warehouse) and product types (calculator)
     'Бязь': 'Calico',
     'Страйп-сатин': 'Stripe satin',
@@ -180,11 +180,11 @@ export const CATALOG_EN = {
 };
 
 const CYRILLIC = 'А-Яа-яЁёІіЇїЄєҐґ\'’';
-const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const PHRASES = Object.keys(CATALOG_EN).sort((a, b) => b.length - a.length);
 const PATTERN = new RegExp(`(?<![${CYRILLIC}])(?:${PHRASES.map(escape).join('|')})(?![${CYRILLIC}])`, 'g');
 
 /** The English version of a catalog name (or of a text made of catalog names); other text is returned as is. */
-export const localizeCatalogText = (text) => (typeof text === 'string' && /[Ѐ-ӿ]/.test(text)
+export const localizeCatalogText = <T>(text: T): T | string => (typeof text === 'string' && /[Ѐ-ӿ]/.test(text)
     ? text.replace(PATTERN, (phrase) => CATALOG_EN[phrase])
     : text);

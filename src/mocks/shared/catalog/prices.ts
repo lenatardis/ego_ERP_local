@@ -17,18 +17,49 @@ import { DEMO_COMPONENT_TEMPLATES, DEMO_KIT_TEMPLATES, DEMO_KIT_OPTION_TEMPLATES
 import { DEMO_PRICELISTS } from './pricelists';
 import { DEMO_FABRIC_ARRIVALS, DEMO_USD_RATE } from './fabricArrivals';
 import { DEMO_USERS } from './demoUsers';
+import type { Price, PriceOwner } from '../types';
+
+/** What the backend derived from arrivals: raw material unit cost and the last arrival's rate. */
+export interface ArrivalCost {
+    uah: number;
+    usd: number;
+    material: string;
+    exchange_rate: string;
+    /** DD.MM.YYYY */
+    arrival_date: string;
+}
+
+/** Cost price (собівартість) of a catalog record; ERP-private. */
+export interface CostPrice {
+    id: number;
+    owner: PriceOwner;
+    owner_id: number;
+    material: string;
+    raw_material_unit_cost_price_uah: number;
+    raw_material_unit_cost_price_usd: number;
+    raw_material_quantity: number;
+    labor_cost_price_uah: number;
+    labor_cost_price_usd: number;
+    packaging_cost_price_uah: number;
+    packaging_cost_price_usd: number;
+    exchange_rate: number;
+    manager_id: number | null;
+}
+
+/** `${owner}:${id}` */
+export type OwnerKey = string;
 
 const rand = mulberry32(9102026);
-const randInt = (min, max) => Math.floor(rand() * (max - min + 1)) + min;
-const pick = (arr) => arr[Math.floor(rand() * arr.length)];
-const chance = (p) => rand() < p;
+const randInt = (min: number, max: number) => Math.floor(rand() * (max - min + 1)) + min;
+const pick = <T>(arr: readonly T[]): T => arr[Math.floor(rand() * arr.length)];
+const chance = (p: number) => rand() < p;
 
 const CURRENT_RATE = Number(DEMO_USD_RATE.buy);
-const round2 = (n) => Math.round(n * 100) / 100;
+const round2 = (n: number) => Math.round(n * 100) / 100;
 // UAH -> USD the way NewPrices.jsx fills the $ inputs (current buy rate, 4 decimals)
-const toUsd = (uah) => Number((uah / CURRENT_RATE).toFixed(4));
+const toUsd = (uah: number) => Number((uah / CURRENT_RATE).toFixed(4));
 
-export const ownerKey = (owner, id) => `${owner}:${id}`;
+export const ownerKey = (owner: PriceOwner, id: number | string): OwnerKey => `${owner}:${id}`;
 
 // ---- Arrival-based raw material costs ----
 
@@ -39,11 +70,11 @@ const lastArrival = () => {
 };
 
 // UAH per meter of fabric, by CRM fabric type id (сатин, бязь, полікотон)
-const FABRIC_METER_UAH = { 1: 212, 2: 138, 3: 118 };
-const FABRIC_NAMES = { 1: 'Сатин', 2: 'Бязь', 3: 'Полікотон' };
+const FABRIC_METER_UAH: Record<number, number> = { 1: 212, 2: 138, 3: 118 };
+const FABRIC_NAMES: Record<number, string> = { 1: 'Сатин', 2: 'Бязь', 3: 'Полікотон' };
 
 // fabric meters and sewing cost per component; the rest of the data is in the templates seed
-export const COMPONENT_WORK = {
+export const COMPONENT_WORK: Record<number, { meters: number; labor: number }> = {
     1: { meters: 0.8, labor: 35 },
     2: { meters: 4.2, labor: 75 },
     3: { meters: 2.2, labor: 40 },
@@ -61,12 +92,22 @@ export const COMPONENT_WORK = {
 // owners with no arrivals: out-of-stock products (below), one component, one kit
 const NO_ARRIVALS = new Set([ownerKey('kit_component_template', 12), ownerKey('kit_template', 21)]);
 
-export const ARRIVAL_COSTS = {};
-export const DEMO_COST_PRICES = [];
+export const ARRIVAL_COSTS: Record<OwnerKey, ArrivalCost> = {};
+export const DEMO_COST_PRICES: CostPrice[] = [];
 // UAH cost each owner's sell prices are based on (also for owners without arrivals)
-const basisUah = {};
+const basisUah: Record<OwnerKey, number> = {};
 
-const addCost = (owner, id, { unitUah, qty, laborUah, packUah, material, hasArrivals, withItem }) => {
+interface CostSpec {
+    unitUah: number;
+    qty: number;
+    laborUah: number;
+    packUah: number;
+    material: string;
+    hasArrivals: boolean;
+    withItem: boolean;
+}
+
+const addCost = (owner: PriceOwner, id: number, { unitUah, qty, laborUah, packUah, material, hasArrivals, withItem }: CostSpec) => {
     const key = ownerKey(owner, id);
     if (hasArrivals) {
         ARRIVAL_COSTS[key] = { uah: unitUah, usd: toUsd(unitUah), material, ...lastArrival() };
@@ -150,21 +191,21 @@ DEMO_COMPONENT_OPTION_TEMPLATES.forEach((o) => { basisUah[ownerKey('component_op
 // ---- Sell prices ----
 
 // markup over cost per pricelist id; options use half of it (they are already a surcharge)
-const MARKUPS = { 1: 1.6, 2: 1.85, 3: 1.4, 4: 2.1, 5: 1.75, 6: 1.5, 7: 1.45, 8: 1.95 };
+const MARKUPS: Record<number, number> = { 1: 1.6, 2: 1.85, 3: 1.4, 4: 2.1, 5: 1.75, 6: 1.5, 7: 1.45, 8: 1.95 };
 // share of owners that have a price in a pricelist: the default one is the most complete
-const COVERAGE = { 1: 0.3, 2: 0.9 };
+const COVERAGE: Record<number, number> = { 1: 0.3, 2: 0.9 };
 const DEFAULT_COVERAGE = 0.5;
 const PRICELIST_IDS = DEMO_PRICELISTS.map((pl) => pl.id);
 
 const MANAGERS = DEMO_USERS.filter((u) => ['demo_admin', 'demo_accountant'].includes(u.username));
-const OPTION_OWNERS = new Set(['kit_option_template', 'component_option_template']);
+const OPTION_OWNERS = new Set<PriceOwner>(['kit_option_template', 'component_option_template']);
 
-export const DEMO_PRICES = [];
+export const DEMO_PRICES: Price[] = [];
 
 Object.entries(basisUah)
     .sort(([a], [b]) => a.localeCompare(b, 'en', { numeric: true }))
     .forEach(([key, basis]) => {
-        const [owner, id] = key.split(':');
+        const [owner, id] = key.split(':') as [PriceOwner, string];
         // a few records are not priced yet ("Без цін" filter)
         if (chance(0.1)) return;
         const isOption = OPTION_OWNERS.has(owner);
@@ -187,11 +228,11 @@ Object.entries(basisUah)
 // generator above, and 1.5 is the first size a visitor tries for every fabric – the calculator then had nothing to
 // save. They get a price in the default list ("Стандартний список"), which every source falls back to. Added after
 // the generated prices (ids follow on, nothing generated changes) and computed from each kit's cost basis without the
-// PRNG, so the rest of the catalog chain is untouched. The seed's carts don't pick these kits (seed.js), so the demo
+// PRNG, so the rest of the catalog chain is untouched. The seed's carts don't pick these kits (seed.ts), so the demo
 // orders, bills and bank lines stay as they were. The ERP adds them once to a visitor's stored prices (handlers/prices.js).
 export const LATE_PRICED_KITS = [1, 10, 20];
-export const LATE_PRICE_IDS = new Set();
-const DEFAULT_PRICELIST_ID = DEMO_PRICELISTS.find((pl) => pl.is_default).id;
+export const LATE_PRICE_IDS = new Set<number>();
+const DEFAULT_PRICELIST_ID = DEMO_PRICELISTS.find((pl) => pl.is_default)!.id;
 LATE_PRICED_KITS.forEach((kitId) => {
     const basis = basisUah[ownerKey('kit_template', kitId)];
     LATE_PRICE_IDS.add(DEMO_PRICES.length + 1);
