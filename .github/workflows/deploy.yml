@@ -32,6 +32,8 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
           VITE_BUILD_ID: ${{ github.sha }}
+          # the AI assistant function (ego_assistant on Vercel; a public address, not a secret)
+          VITE_ASSISTANT_URL: https://egoassistant.vercel.app/api/chat
       - run: echo "{\"build\":\"${GITHUB_SHA}\"}" > dist/version.json
       # SPA fallback: GitHub Pages serves 404.html for deep links like /<repo>/orders
       - run: cp dist/index.html dist/404.html
