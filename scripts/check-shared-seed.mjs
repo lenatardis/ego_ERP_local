@@ -15,6 +15,7 @@ const SHARED_PATHS = [
     'public/demo/customer-receipt.svg',
     'public/demo/media',
     'scripts/same-origin.mjs',
+    'src/assistant/shared', // the AI assistant's chat panel and round loop
 ];
 const REPOS = ['ego_ERP_local', 'ego_CRM_local'];
 

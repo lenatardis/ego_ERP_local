@@ -179,3 +179,13 @@ The goal is to preserve the existing frontend functionality, UI, business logic,
 - Do not invent business logic when the existing frontend code provides evidence of the original behavior.
 - When replacing an API call with mock behavior, preserve the existing response shape and frontend data flow whenever possible.
 - Keep the project runnable with the existing pnpm scripts.
+
+## AI assistant (2026-12-09, at the user's request)
+
+Plan and decisions: workspace `POSSIBLE_MIGRATION_PLAN.md`, "Assistant only" (step 3). Same build as the CRM's (`../ego_CRM_local/CLAUDE.md` → "AI assistant"):
+- `src/assistant/shared/` – chat panel and round loop, **byte-identical with the CRM** (in `pnpm check:shared`): edit in one repo, copy to the other. Plain hooks (React 18 and 19), no `import.meta.env` / `process.env`.
+- `src/assistant/ErpAssistant.jsx` – the wrapper, mounted in `Authorized.jsx` after login; shown only when `VITE_ASSISTANT_URL` is set (locally `.env.local` → `http://localhost:3100/api/chat`, gitignored; on Pages from `deploy.yml` in step 5). Starter questions per role. Layer 64 (`--assistant-z`): above the top bar (50), ghost scroll bars (60) and slide-out menu (62), under the app's popups (65+).
+- `src/assistant/erpTools.js` – the lookups (`crm_bills`, `bank_payments`, `production`, `stock`, `prices`, `vendors`, `arrivals`), GET only, no comments or payment purposes; `ERP_TOOL_ROLES` = the roles whose menu shows the tool's pages (same table as the function's declarations; the runner refuses others); `erpRole(groups)` maps the ERP groups to the assistant's role ids (no group = admin). Catalog words match in both languages (`CATALOG_EN`).
+- Texts: `en.js`, sections "AI assistant".
+- Help texts: `../ego_assistant/knowledge/erp.*.md` (with roles) + this app's page guides and role hints (`npm run build:knowledge` there; each guide gets its page's roles from `ERP_PAGE_ROLES`).
+

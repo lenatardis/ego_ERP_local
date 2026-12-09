@@ -36,6 +36,7 @@ import CRMPaymentInfo from "./PaymentForCRM/CRMPaymentInfo/CRMPaymentInfo.jsx";
 import { useAppSelector } from "../hooks/redux";
 import { getProfile } from "../store/selectors";
 import PageGuide from "./Common/PageGuide/PageGuide.jsx";
+import ErpAssistant from "../assistant/ErpAssistant.jsx";
 
 
 
@@ -65,6 +66,8 @@ const Authorized = () => {
             <GuardActivator/>
             <div className={'wrapper'}>
                 <Navigation/>
+                {/* Demo build: the AI assistant (src/assistant/) */}
+                <ErpAssistant/>
                 <div className={'contentBox'}>
                     <PageGuide/>
                     <Routes>
