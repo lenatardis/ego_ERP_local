@@ -66,8 +66,6 @@ const Authorized = () => {
             <GuardActivator/>
             <div className={'wrapper'}>
                 <Navigation/>
-                {/* Demo build: the AI assistant (src/assistant/) */}
-                <ErpAssistant/>
                 <div className={'contentBox'}>
                     <PageGuide/>
                     <Routes>
@@ -111,6 +109,8 @@ const Authorized = () => {
                     </Routes>
                 </div>
             </div>
+            {/* Demo build: the AI assistant (src/assistant/) – outside .wrapper, whose flex gap would count it as a column */}
+            <ErpAssistant/>
         </UnsavedChangesProvider>
     )
 }
