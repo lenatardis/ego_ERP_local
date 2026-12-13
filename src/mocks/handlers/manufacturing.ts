@@ -385,6 +385,7 @@ export const manufacturingHandlers = [
             fabric_roll_id: roll.id,
         };
         order.costs.push(cost);
+        addHistory(order, HISTORY.rollCut(roll.id, usedLength));
         order.modified = toIso(new Date());
         saveCollection('manufacturingOrders');
 

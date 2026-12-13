@@ -159,6 +159,8 @@ export const HISTORY = {
     componentSewn: (name: string) => `Компонент ${name} пошито`,
     componentPacked: (name: string) => `Компонент ${name} спаковано`,
     itemPacked: (name: string) => `Товар ${name} спаковано`,
+    // a cut on "Вибір тканини" (2026-12-13, at the user's request; seed orders' earlier cuts have no entry)
+    rollCut: (rollId: number, length: number) => `Викроєно рулон #${rollId} – ${length} м`,
 };
 
 // ---- Seed generation -------------------------------------------------------------------------------

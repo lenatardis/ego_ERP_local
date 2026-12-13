@@ -41,6 +41,7 @@ const HISTORY_PHRASES: [RegExp, Replacement][] = [
     [/ \/ Компонент (.+) пошито$/, (_, name: string) => ` / Component ${localizeCatalogText(name)} sewn`],
     [/ \/ Компонент (.+) спаковано$/, (_, name: string) => ` / Component ${localizeCatalogText(name)} packed`],
     [/ \/ Товар (.+) спаковано$/, (_, name: string) => ` / Item ${localizeCatalogText(name)} packed`],
+    [/ \/ Викроєно рулон #(\d+) – ([\d.]+) м$/, (_, roll: string, length: string) => ` / Roll #${roll} cut – ${length} m`],
 ];
 const localizeHistoryText = <T>(text: T): T | string => (typeof text === 'string' && text.startsWith('CRM Замовлення №')
     // `to` is a string or a replacer: replace() takes either (two overloads TypeScript can't pick from a union)
