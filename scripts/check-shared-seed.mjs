@@ -12,6 +12,7 @@ const SHARED_PATHS = [
     'src/mocks/shared/types.ts',
     'src/mocks/shared/catalog',
     'src/mocks/shared/mswRecovery.ts',
+    'src/mocks/shared/storageCheck.ts',
     'public/demo/customer-receipt.svg',
     'public/demo/media',
     'scripts/same-origin.mjs',
