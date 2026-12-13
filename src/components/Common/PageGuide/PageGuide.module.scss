@@ -39,14 +39,20 @@
     cursor: pointer;
     white-space: nowrap;
 
-    // only the caption is underlined, not the gap and the arrow
-    &:hover .guide__label {
-      text-decoration: underline;
+    display: inline-flex;
+    align-items: center;
+    transition: opacity 0.15s;
+
+    // no underline: a gentle fade on hover
+    &:hover {
+      opacity: 0.75;
     }
   }
 
   &__arrow {
-    display: inline-block;
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
     margin-left: 4px;
     transition: transform 0.2s;
   }
