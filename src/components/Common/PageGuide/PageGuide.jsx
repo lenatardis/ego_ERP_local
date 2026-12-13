@@ -17,16 +17,18 @@ const Guide = ({ guide }) => {
             <div className={styles.guide__head}>
                 <img src={bulbIcon} alt="" className={styles.guide__icon}/>
                 <p className={styles.guide__summary}>{guide.summary}</p>
-                <button type="button" className={styles.guide__toggle} aria-expanded={isOpen}
-                        onClick={() => setIsOpen((v) => !v)}>
-                    <span className={styles.guide__label}>{t('Що можна спробувати')}</span>
-                    {/* thin chevron (the Lucide "chevron-down" shape) instead of the "▾" character */}
-                    <svg className={`${styles.guide__arrow} ${isOpen ? styles.guide__arrowOpen : ''}`} viewBox="0 0 24 24"
-                         fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-                         strokeLinejoin="round" aria-hidden="true">
-                        <path d="m6 9 6 6 6-6"/>
-                    </svg>
-                </button>
+                {guide.tips.length > 0 && (
+                    <button type="button" className={styles.guide__toggle} aria-expanded={isOpen}
+                            onClick={() => setIsOpen((v) => !v)}>
+                        <span className={styles.guide__label}>{t('Що можна спробувати')}</span>
+                        {/* thin chevron (the Lucide "chevron-down" shape) instead of the "▾" character */}
+                        <svg className={`${styles.guide__arrow} ${isOpen ? styles.guide__arrowOpen : ''}`} viewBox="0 0 24 24"
+                             fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"
+                             strokeLinejoin="round" aria-hidden="true">
+                            <path d="m6 9 6 6 6-6"/>
+                        </svg>
+                    </button>
+                )}
             </div>
             {isOpen && (
                 <ul className={styles.guide__tips}>

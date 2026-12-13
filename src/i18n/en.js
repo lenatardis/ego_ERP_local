@@ -1130,6 +1130,27 @@ const en = {
         '"Approve payment" – the bill becomes paid, and once everything is paid, the order becomes paid in the CRM too.',
     'Відхилений рахунок менеджер побачить у CRM як неоплачений.':
         'The manager sees a declined bill in the CRM as unpaid.',
+    // arrival forms (pageGuides.js, ARRIVAL)
+    'Оберіть постачальника, вкажіть номер і дату документа та суми за документом у грн і $.':
+        'Choose the vendor, enter the document number and date and the document totals in UAH and $.',
+    '"Перевірка суми" порівнює суми за документом із сумою рядків.':
+        '"Sum check" compares the document totals with the sum of the rows.',
+    'Накладна на тканини від постачальника: що прийшло, в які комірки складу і на яку суму.':
+        'A vendor invoice for fabrics: what arrived, into which warehouse cells and for how much.',
+    'Додайте рядок на кожну тканину: код (з підказок або нова через +), кількість і довжину рулонів, ціну за 1 м і комірку – форма підкаже, якщо комірка переповнена.':
+        'Add a row per fabric: its code (from the suggestions, or a new one with +), the number and length of rolls, the price per 1 m and the cell – the form warns you when a cell is over capacity.',
+    'Після збереження рулони з’являються на складі, на сторінці "Тканини".':
+        'Once saved, the rolls appear in stock on the "Fabrics" page.',
+    'Накладна на готову продукцію від постачальника: що прийшло, в які комірки складу і на яку суму.':
+        'A vendor invoice for finished goods: what arrived, into which warehouse cells and for how much.',
+    'Додайте рядок на кожен товар: назву (з підказок або новий через +), колір, розмір, кількість, ціну за одиницю і комірку – форма підкаже, якщо комірка переповнена.':
+        'Add a row per item: its name (from the suggestions, or a new one with +), colour, size, quantity, unit price and cell – the form warns you when a cell is over capacity.',
+    'Після збереження товари з’являються на складі, на сторінці "Готова продукція".':
+        'Once saved, the items appear in stock on the "Finished goods" page.',
+    'Збережена накладна на тканини: що прийшло, в які комірки складу і на яку суму.':
+        'A saved invoice for fabrics: what arrived, into which warehouse cells and for how much.',
+    'Збережена накладна на готову продукцію: що прийшло, в які комірки складу і на яку суму.':
+        'A saved invoice for finished goods: what arrived, into which warehouse cells and for how much.',
 
     // ---- AI assistant: chat panel (src/assistant/shared/, same keys in the CRM)
     'Помічник': 'Assistant',

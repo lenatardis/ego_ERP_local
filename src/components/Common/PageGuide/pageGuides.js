@@ -157,6 +157,34 @@ const GUIDES = {
     },
 };
 
+// Arrival forms (new and edit; a saved invoice opened read-only gets only the summary)
+const ARRIVAL_HEADER = t('Оберіть постачальника, вкажіть номер і дату документа та суми за документом у грн і $.');
+const ARRIVAL_SUM_CHECK = t('"Перевірка суми" порівнює суми за документом із сумою рядків.');
+const ARRIVAL = {
+    '/incomingArrivalFabric': {
+        summary: t('Накладна на тканини від постачальника: що прийшло, в які комірки складу і на яку суму.'),
+        tips: [
+            ARRIVAL_HEADER,
+            t('Додайте рядок на кожну тканину: код (з підказок або нова через +), кількість і довжину рулонів, ціну за 1 м і комірку – форма підкаже, якщо комірка переповнена.'),
+            ARRIVAL_SUM_CHECK,
+            t('Після збереження рулони з’являються на складі, на сторінці "Тканини".'),
+        ],
+    },
+    '/incomingArrivalProduct': {
+        summary: t('Накладна на готову продукцію від постачальника: що прийшло, в які комірки складу і на яку суму.'),
+        tips: [
+            ARRIVAL_HEADER,
+            t('Додайте рядок на кожен товар: назву (з підказок або новий через +), колір, розмір, кількість, ціну за одиницю і комірку – форма підкаже, якщо комірка переповнена.'),
+            ARRIVAL_SUM_CHECK,
+            t('Після збереження товари з’являються на складі, на сторінці "Готова продукція".'),
+        ],
+    },
+};
+const ARRIVAL_READ = {
+    '/incomingArrivalFabric': { summary: t('Збережена накладна на тканини: що прийшло, в які комірки складу і на яку суму.'), tips: [] },
+    '/incomingArrivalProduct': { summary: t('Збережена накладна на готову продукцію: що прийшло, в які комірки складу і на яку суму.'), tips: [] },
+};
+
 const roleOf = (groups) => {
     if (groups.includes('Закрійник')) return 'cutter';
     if (groups.includes('Швачка') || groups.includes('Швея')) return 'sewer';
@@ -169,5 +197,8 @@ export const getPageGuide = (pathname, groups) => {
     const role = roleOf(Array.isArray(groups) ? groups : []);
     if (pathname === '/orders') return PRODUCTION_LIST[role];
     if (pathname === '/order') return PRODUCTION_ORDER[role] || null;
+    // /incomingArrivalFabric (new), /incomingArrivalFabric/:id (edit), /incomingArrivalFabric/:id/read
+    const arrival = pathname.match(/^(\/incomingArrival(?:Fabric|Product))(?:\/\d+(\/read)?)?\/?$/);
+    if (arrival) return (arrival[2] ? ARRIVAL_READ : ARRIVAL)[arrival[1]];
     return GUIDES[pathname] || null;
 };
