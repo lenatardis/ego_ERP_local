@@ -64,7 +64,25 @@
   &__tips {
     margin: 8px 0 0 26px;
     padding-left: 18px;
-    list-style: disc;
+    list-style: none; // the global reset hides list markers anyway: drawn below
+
+    li {
+      position: relative;
+    }
+
+    // a small muted dot, centred on the item's first line
+    li::before {
+      content: "";
+      position: absolute;
+      left: -13px;
+      top: 0.5em; // fallback for browsers without the lh unit
+      top: calc(0.5lh - 2.5px);
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #573971;
+      opacity: 0.5;
+    }
 
     li + li {
       margin-top: 4px;
