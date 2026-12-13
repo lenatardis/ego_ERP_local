@@ -61,6 +61,12 @@ const VALUES_EN: Record<string, string> = {
     'Оплата згідно з рахунком': 'Payment per invoice',
     'Доплата': 'Additional payment',
     'Оплата за тканину, повний розрахунок': 'Payment for fabric, full settlement',
+    // seeded production-order comments (data/manufacturing.ts COMMENTS)
+    'Терміново, клієнт чекає до п\'ятниці': 'Urgent, the customer is waiting until Friday',
+    'Упакувати в подарункову коробку': 'Pack in a gift box',
+    'Без етикетки': 'No label',
+    'Клієнт просив щільніше прострочити шви': 'The customer asked for denser seam stitching',
+    'Замовлення покроїно, зараз на пошиві': 'The order is cut, now being sewn',
 };
 // company cards: 'Картка ФОП 5375 41** **** 2817' / 'Картка 4149 60** **** 0934'
 const CARD_NUMBER = '(\\d{4} \\d{2}\\*\\* \\*{4} \\d{4})';
