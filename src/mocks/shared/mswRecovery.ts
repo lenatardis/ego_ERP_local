@@ -11,7 +11,11 @@
 //   - when the tab is shown or focused again, it tells the worker again that this page is mocked – the same
 //     "MOCK_ACTIVATE" message MSW sends when it starts – which also wakes the worker up;
 //   - as a fallback, an API request that still gets a non-JSON answer (every mock answers JSON, or 204 without a
-//     body) shows a notice asking to reload the page.
+//     body) wakes the worker, waits until it confirms ("MOCKING_ENABLED", at most ACTIVATION_WAIT_MS) and sends the
+//     same request once more; only if that answer isn't mocked either, a notice asks to reload the page. Sending it
+//     again is safe for writes too: the first request went to the static host, which keeps no demo data.
+//     (2026-12-13: the notice still showed now and then – a click that brings the window to the front sends its
+//     request before the "focus" re-activation has reached the worker.)
 
 const API_PATH = '/api/v1/'; // both apps' API paths contain it (ERP: /admin_panel/api/v1/..., CRM: /api/v1/...)
 const NOTICE_ID = 'demo-msw-notice';
@@ -89,6 +93,40 @@ const isOwnApiRequest = (input: RequestInfo | URL) => {
     }
 };
 
+/** Every mock answers JSON, or 204 without a body: anything else came from the static host. */
+const notMocked = (response: Response) =>
+    response.status !== 204 && !(response.headers.get('content-type') || '').includes('json');
+
+const ACTIVATION_WAIT_MS = 1500;
+let pendingActivation: Promise<void> | null = null;
+
+/** Re-activates mocking and resolves once the worker confirms it (or after ACTIVATION_WAIT_MS); shared by all
+ *  requests that fail at the same time. */
+const activation = (): Promise<void> => {
+    if (pendingActivation) return pendingActivation;
+    pendingActivation = new Promise<void>((resolve) => {
+        const container = navigator.serviceWorker;
+        if (!container?.controller) {
+            resolve();
+            return;
+        }
+        const done = () => {
+            clearTimeout(timer);
+            container.removeEventListener('message', onMessage);
+            resolve();
+        };
+        const onMessage = (event: MessageEvent) => {
+            if (event.data?.type === 'MOCKING_ENABLED') done();
+        };
+        const timer = setTimeout(done, ACTIVATION_WAIT_MS);
+        container.addEventListener('message', onMessage);
+        reactivate();
+    }).finally(() => {
+        pendingActivation = null;
+    });
+    return pendingActivation;
+};
+
 export const keepMocking = (): void => {
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') reactivate();
@@ -97,12 +135,29 @@ export const keepMocking = (): void => {
 
     const originalFetch = window.fetch.bind(window);
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const response = await originalFetch(input, init);
-        const contentType = response.headers.get('content-type') || '';
-        if (isOwnApiRequest(input) && response.status !== 204 && !contentType.includes('json')) {
-            reactivate();
-            showReloadNotice();
+        if (!isOwnApiRequest(input)) return originalFetch(input, init);
+
+        // a Request's body can be read only once: keep a copy for the second try
+        let retryInput: RequestInfo | URL = input;
+        if (input instanceof Request) {
+            try {
+                retryInput = input.clone();
+            } catch {
+                retryInput = input; // body already used – the retry below then fails and the notice shows
+            }
         }
-        return response;
+
+        const response = await originalFetch(input, init);
+        if (!notMocked(response)) return response;
+
+        await activation();
+        try {
+            const retry = await originalFetch(retryInput, init);
+            if (notMocked(retry)) showReloadNotice();
+            return retry;
+        } catch {
+            showReloadNotice();
+            return response;
+        }
     };
 };
