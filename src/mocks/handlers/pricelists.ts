@@ -294,7 +294,7 @@ export const pricelistHandlers = [
         if (ordersCount > 0 && !ignoreWarning) {
             return badRequest({
                 error:
-                    t('Джерело «{{name}}» вказане в {{count}} {{orders}}.', {name: source.name, count: ordersCount, orders: ordersWord(ordersCount)}) +
+                    t('Джерело "{{name}}" вказане в {{count}} {{orders}}.', {name: source.name, count: ordersCount, orders: ordersWord(ordersCount)}) +
                     '\\n' +
                     t('Ви дійсно хочете його видалити? Існуючі замовлення збережуть джерело.'),
             });

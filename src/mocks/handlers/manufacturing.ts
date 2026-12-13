@@ -170,18 +170,18 @@ const addHistory = (order: ManufacturingOrder, text: string) => {
 const finishBlocker = (order: ManufacturingOrder, role: WorkerRole) => {
     const notDone = (field: 'is_sewn' | 'is_packed') => (order.kit?.component ?? []).filter((c) => !c[field]).map((c) => c.name);
     if (role === 'cutter') {
-        return order.costs.length ? null : t('Спочатку покроїть тканину: натисніть «Вибір тканини» та внесіть довжину крою.');
+        return order.costs.length ? null : t('Спочатку покроїть тканину: натисніть "Вибір тканини" та внесіть довжину крою.');
     }
     if (role === 'sewer') {
         const missing = notDone('is_sewn');
-        return missing.length ? t('Спочатку позначте всі компоненти як пошиті та натисніть «Внести виконану роботу». Не пошито: {{missing}}.', {missing: missing.join(', ')}) : null;
+        return missing.length ? t('Спочатку позначте всі компоненти як пошиті та натисніть "Внести виконану роботу". Не пошито: {{missing}}.', {missing: missing.join(', ')}) : null;
     }
     if (order.warehouse_item) {
-        if (!order.warehouse_item.cell) return t('Спочатку оберіть товар на складі: натисніть «Вибір товару».');
-        return order.warehouse_item.is_packed ? null : t('Спочатку позначте товар як спакований та натисніть «Внести виконану роботу».');
+        if (!order.warehouse_item.cell) return t('Спочатку оберіть товар на складі: натисніть "Вибір товару".');
+        return order.warehouse_item.is_packed ? null : t('Спочатку позначте товар як спакований та натисніть "Внести виконану роботу".');
     }
     const missing = notDone('is_packed');
-    return missing.length ? t('Спочатку позначте всі компоненти як спаковані та натисніть «Внести виконану роботу». Не спаковано: {{missing}}.', {missing: missing.join(', ')}) : null;
+    return missing.length ? t('Спочатку позначте всі компоненти як спаковані та натисніть "Внести виконану роботу". Не спаковано: {{missing}}.', {missing: missing.join(', ')}) : null;
 };
 
 /** "Завершити роботу": the order goes to the next stage's queue and is handed over to its worker. */

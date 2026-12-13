@@ -298,7 +298,7 @@ const PRICE_KINDS = [
 const prices = async ({ item, price_list: priceList } = {}) => {
     const lists = (await api('/warehouses/prices-lists/'))?.prices_lists ?? [];
     const listName = (id) => text(lists.find((l) => l.id === id)?.title) || `#${id}`;
-    const listLine = (l) => t('Прайслист «{{title}}»{{tags}}: джерела – {{sources}}', {
+    const listLine = (l) => t('Прайслист "{{title}}"{{tags}}: джерела – {{sources}}', {
         title: text(l.title),
         tags: [l.is_default ? t(', основний') : '', l.status !== 'ACTIVE' ? t(', неактивний') : ''].join(''),
         sources: (l.sources ?? []).map((s) => text(s.name)).join(', ') || '–',

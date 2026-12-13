@@ -28,7 +28,7 @@ const en = {
         'Other roles see only their part – sign in as them to see what each person does.',
     'Звіряє банківські платежі з рахунками CRM і підтверджує квитанції клієнтів.':
         'Matches bank payments to CRM bills and approves customer receipts.',
-    'Спробуйте: підтвердьте квитанцію в «CRM платежі» – замовлення в CRM стане оплаченим.':
+    'Спробуйте: підтвердьте квитанцію в "CRM платежі" – замовлення в CRM стане оплаченим.':
         'Try: approve a receipt on "CRM payments" – the order becomes paid in the CRM.',
     'Кроїть тканину для замовлень у виробництві.': 'Cuts fabric for orders in production.',
     'Спробуйте: відкрийте своє замовлення, оберіть рулон, внесіть роботу й завершіть – замовлення перейде до швачки.':
@@ -37,7 +37,7 @@ const en = {
     'Спробуйте: відкрийте своє замовлення, внесіть виконану роботу й завершіть – замовлення перейде до пакувальника.':
         'Try: open one of your orders, record the work done and finish – the order moves to the packer.',
     'Пакує готові комплекти й товари зі складу.': 'Packs finished kits and stock items.',
-    'Спробуйте: позначте товар спакованим і завершіть роботу – у CRM замовлення стане «Готово до відправки».':
+    'Спробуйте: позначте товар спакованим і завершіть роботу – у CRM замовлення стане "Готово до відправки".':
         'Try: mark an item as packed and finish – the CRM order becomes "Ready to ship".',
     'Веде склад: тканини, товари, надходження й постачальників.':
         'Runs the warehouse: fabrics, products, arrivals and vendors.',
@@ -578,13 +578,13 @@ const en = {
     'метр': 'metre',
     'метри': 'metres',
     'Робітник': 'Worker',
-    'Спочатку покроїть тканину: натисніть «Вибір тканини» та внесіть довжину крою.':
+    'Спочатку покроїть тканину: натисніть "Вибір тканини" та внесіть довжину крою.':
         'Cut the fabric first: click "Choose fabric" and enter the cut length.',
-    'Спочатку позначте всі компоненти як пошиті та натисніть «Внести виконану роботу». Не пошито: {{notSewn}}.':
+    'Спочатку позначте всі компоненти як пошиті та натисніть "Внести виконану роботу". Не пошито: {{notSewn}}.':
         'First mark all components as sewn and click "Record the work done". Not sewn: {{notSewn}}.',
-    'Спочатку оберіть товар на складі: натисніть «Вибір товару».': 'First choose the item in the warehouse: click "Choose item".',
-    'Спочатку позначте товар як спакований та натисніть «Внести виконану роботу».': 'First mark the item as packed and click "Record the work done".',
-    'Спочатку позначте всі компоненти як спаковані та натисніть «Внести виконану роботу». Не спаковано: {{notPacked}}.':
+    'Спочатку оберіть товар на складі: натисніть "Вибір товару".': 'First choose the item in the warehouse: click "Choose item".',
+    'Спочатку позначте товар як спакований та натисніть "Внести виконану роботу".': 'First mark the item as packed and click "Record the work done".',
+    'Спочатку позначте всі компоненти як спаковані та натисніть "Внести виконану роботу". Не спаковано: {{notPacked}}.':
         'First mark all components as packed and click "Record the work done". Not packed: {{notPacked}}.',
     'Не вдалося оновити деталку замовлення.': 'Could not refresh the order details.',
     'Не вдалося зберегти статус пакування.': 'Could not save the packaging status.',
@@ -848,7 +848,7 @@ const en = {
     'Вкажіть опис прайслиста': 'Enter the price list description',
     'Опис має бути не більше 100 символів': 'The description must be at most 100 characters',
     'Не може бути кілька прайслистів за замовчуванням.\n': 'There can\'t be several default price lists.\n',
-    'Щоб зробити цей прайслист основним, спочатку зніміть прапорець «За замовчуванням» ':
+    'Щоб зробити цей прайслист основним, спочатку зніміть прапорець "За замовчуванням" ':
         'To make this price list the default, first clear "Default" ',
     'у поточного основного прайслиста, а потім повторіть збереження.': 'on the current default price list, then save again.',
     'Не вдалося зберегти прайслист. Спробуй ще раз.': 'Could not save the price list. Please try again.',
@@ -993,9 +993,9 @@ const en = {
         'Cell capacity exceeded: warehouse {{warehouse}} / rack {{rack}} / cell {{cell}}',
     '(місткість {{capacity}}, разом з цією накладною {{total}}).': '(capacity {{capacity}}, with this invoice {{total}}).',
     'Додайте хоча б одну позицію.': 'Add at least one item.',
-    'Спочатку позначте всі компоненти як пошиті та натисніть «Внести виконану роботу». Не пошито: {{missing}}.':
+    'Спочатку позначте всі компоненти як пошиті та натисніть "Внести виконану роботу". Не пошито: {{missing}}.':
         'First mark all components as sewn and click "Record the work done". Not sewn: {{missing}}.',
-    'Спочатку позначте всі компоненти як спаковані та натисніть «Внести виконану роботу». Не спаковано: {{missing}}.':
+    'Спочатку позначте всі компоненти як спаковані та натисніть "Внести виконану роботу". Не спаковано: {{missing}}.':
         'First mark all components as packed and click "Record the work done". Not packed: {{missing}}.',
     'Недопустима зміна статусу для поточного етапу.': 'This status change isn\'t allowed at the current stage.',
     'Замовлення не містить комплекту.': 'The order has no bedding set.',
@@ -1008,7 +1008,7 @@ const en = {
     'Не доступна довжина рулона, доступно {{current_length}}м': 'This roll length isn\'t available – {{current_length}} m available',
     'замовленні': 'order',
     'замовленнях': 'orders',
-    'Джерело «{{name}}» вказане в {{count}} {{orders}}.': 'The source "{{name}}" is set on {{count}} {{orders}}.',
+    'Джерело "{{name}}" вказане в {{count}} {{orders}}.': 'The source "{{name}}" is set on {{count}} {{orders}}.',
     'Ви дійсно хочете його видалити? Існуючі замовлення збережуть джерело.': 'Do you really want to delete it? Existing orders will keep the source.',
 
     // ---- page guides (Common/PageGuide/pageGuides.js; demo build)
@@ -1018,7 +1018,7 @@ const en = {
         'The catalog bedding sets are made from: sets, components, their types, sizes and options.',
     'Вкладки вгорі – різні частини каталогу; на кожній можна додати, змінити чи видалити запис.':
         'The tabs at the top are the parts of the catalog; on each one you can add, edit or delete a record.',
-    'Ціни комплектів, компонентів і опцій задають на сторінці «Ціни» – калькулятор CRM рахує за ними одразу.':
+    'Ціни комплектів, компонентів і опцій задають на сторінці "Ціни" – калькулятор CRM рахує за ними одразу.':
         'Prices of sets, components and options are set on the "Prices" page – the CRM calculator uses them right away.',
     'Ціни спільні з CRM: змініть ціну комплекту тут – калькулятор CRM порахує нову для замовлень з джерел цього прайслиста. Уже додані в замовлення товари зберігають свою ціну.':
         'Prices are shared with the CRM: change a set price here and the CRM calculator charges the new one for orders from this price list\'s sources. Items already in an order keep their price.',
@@ -1026,83 +1026,83 @@ const en = {
         'Price lists are shared with the CRM: orders from a source whose list is inactive are priced from the standard list.',
     'Платежі постачальникам: кому, скільки й з якої каси сплачено.':
         'Payments to vendors: who was paid, how much and from which cash desk.',
-    '«Додати +» – новий платіж постачальнику.':
+    '"Додати +" – новий платіж постачальнику.':
         '"Add +" – a new payment to a vendor.',
-    '«Баланс» – скільки ще винні кожному постачальнику.':
+    '"Баланс" – скільки ще винні кожному постачальнику.':
         '"Balance" – how much is still owed to each vendor.',
     'Замовлення на крій: комплекти, які шиють для замовлень CRM.':
         'Orders to cut: bedding sets made for CRM orders.',
-    '«Мої активні замовлення» – призначені вам, «Всі доступні замовлення» – уся черга крою.':
+    '"Мої активні замовлення" – призначені вам, "Всі доступні замовлення" – уся черга крою.':
         '"My active orders" – assigned to you, "All available orders" – the whole cutting queue.',
     'Відкрийте своє замовлення: оберіть рулон, внесіть виконану роботу й завершіть – замовлення перейде до швачки.':
         'Open one of your orders: pick a roll, record the work done and finish – the order moves to the seamstress.',
     'Замовлення на пошиття: комплекти після крою.':
         'Orders to sew: bedding sets after cutting.',
-    '«Мої активні замовлення» – призначені вам, «Всі доступні замовлення» – уся черга пошиття.':
+    '"Мої активні замовлення" – призначені вам, "Всі доступні замовлення" – уся черга пошиття.':
         '"My active orders" – assigned to you, "All available orders" – the whole sewing queue.',
     'Відкрийте своє замовлення, внесіть виконану роботу й завершіть – замовлення перейде до пакувальника.':
         'Open one of your orders, record the work done and finish – the order moves to the packer.',
     'Замовлення на пакування: пошиті комплекти й товари зі складу.':
         'Orders to pack: sewn bedding sets and stock items.',
-    'Перемикач «Комплекти» / «Товари зі складу» показує два види замовлень.':
+    'Перемикач "Комплекти" / "Товари зі складу" показує два види замовлень.':
         'The "Bedding sets" / "Stock items" switch shows the two kinds of orders.',
-    'Відкрийте своє замовлення, позначте товар спакованим і завершіть роботу – у CRM замовлення стане «Готово до відправки».':
+    'Відкрийте своє замовлення, позначте товар спакованим і завершіть роботу – у CRM замовлення стане "Готово до відправки".':
         'Open one of your orders, mark the item as packed and finish – the CRM order becomes "Ready to ship".',
     'Виробництво: що шиють і пакують для замовлень CRM і на якому етапі кожне замовлення.':
         'Production: what is being made and packed for CRM orders, and the stage of each order.',
     'Відкривати замовлення й завершувати етапи можуть лише закрійник, швачка й пакувальник – увійдіть під цими ролями.':
         'Only the cutter, seamstress and packer can open orders and finish stages – sign in as one of them.',
-    'Готове замовлення одразу стає «Готово до відправки» в CRM.':
+    'Готове замовлення одразу стає "Готово до відправки" в CRM.':
         'A finished order becomes "Ready to ship" in the CRM right away.',
     'Замовлення в роботі: що скроїти, з якої тканини, і історія етапів.':
         'Order in progress: what to cut, from which fabric, and its stage history.',
-    'Оберіть рулон у «Вибір тканини», натисніть «Внести виконану роботу», потім «Завершити роботу».':
+    'Оберіть рулон у "Вибір тканини", натисніть "Внести виконану роботу", потім "Завершити роботу".':
         'Pick a roll in "Choose fabric", click "Record the work done", then "Finish work".',
     'Замовлення в роботі: що пошити, і історія етапів.':
         'Order in progress: what to sew, and its stage history.',
-    'Натисніть «Внести виконану роботу», потім «Завершити роботу» – замовлення перейде до пакувальника.':
+    'Натисніть "Внести виконану роботу", потім "Завершити роботу" – замовлення перейде до пакувальника.':
         'Click "Record the work done", then "Finish work" – the order moves to the packer.',
     'Замовлення в роботі: що спакувати, і історія етапів.':
         'Order in progress: what to pack, and its stage history.',
-    'Для товару зі складу спершу оберіть його у «Вибір товару».':
+    'Для товару зі складу спершу оберіть його у "Вибір товару".':
         'For a stock item, first pick it in "Choose item".',
-    'Позначте товар спакованим, натисніть «Внести виконану роботу», потім «Завершити роботу» – у CRM замовлення стане «Готово до відправки».':
+    'Позначте товар спакованим, натисніть "Внести виконану роботу", потім "Завершити роботу" – у CRM замовлення стане "Готово до відправки".':
         'Mark the item as packed, click "Record the work done", then "Finish work" – the CRM order becomes "Ready to ship".',
     'Тканини на складі: скільки рулонів і метрів лишилось і де вони лежать.':
         'Fabrics in stock: how many rolls and metres are left and where they are.',
-    'Іконка в колонці «Розташування» показує стелаж і комірку кожного рулону.':
+    'Іконка в колонці "Розташування" показує стелаж і комірку кожного рулону.':
         'The icon in the "Location" column shows the rack and cell of each roll.',
-    '«Фільтр» – за категорією й наявністю; «Готова продукція» – товари зі складу.':
+    '"Фільтр" – за категорією й наявністю; "Готова продукція" – товари зі складу.':
         '"Filter" – by category and availability; "Finished goods" – stock items.',
-    'Нові рулони додає комірник через «Надходження».':
+    'Нові рулони додає комірник через "Надходження".':
         'New rolls are added by the storekeeper through "Arrivals".',
     'Готова продукція на складі: товари, їх кольори, розміри й залишки.':
         'Finished goods in stock: products, their colours, sizes and quantities.',
-    '«Показати варіанти» розгортає кольори й розміри кожного товару.':
+    '"Показати варіанти" розгортає кольори й розміри кожного товару.':
         '"Show variants" lists the colours and sizes of each product.',
-    '«Фільтр» – за категорією й наявністю; «Тканини» – рулони тканин.':
+    '"Фільтр" – за категорією й наявністю; "Тканини" – рулони тканин.':
         '"Filter" – by category and availability; "Fabrics" – fabric rolls.',
     'Надходження: накладні на тканини й готову продукцію від постачальників.':
         'Arrivals: delivery notes for fabrics and finished goods from vendors.',
-    '«+Тканини» або «+Готова продукція» – нова накладна; після збереження товар з’являється на складі.':
+    '"+Тканини" або "+Готова продукція" – нова накладна; після збереження товар з’являється на складі.':
         '"+Fabrics" or "+Finished goods" – a new delivery note; once saved, the goods appear in stock.',
     'Збережену накладну можна переглянути або відредагувати.':
         'A saved delivery note can be viewed or edited.',
     'Постачальники тканин і товарів та їх контакти.':
         'Vendors of fabrics and goods, and their contacts.',
-    '«Додати +» – новий постачальник; його можна обрати в накладній і в платежі.':
+    '"Додати +" – новий постачальник; його можна обрати в накладній і в платежі.':
         '"Add +" – a new vendor; you can then pick them in a delivery note and in a payment.',
     'Собівартість і ціни комплектів, компонентів і опцій у кожному прайслисті.':
         'Costs and prices of sets, components and options in each price list.',
     'Змініть ціну в таблиці й збережіть рядок або всі зміни разом.':
         'Change a price in the table and save the row, or all changes at once.',
-    '«Показати маржу/націнку» – скільки заробляє кожна позиція.':
+    '"Показати маржу/націнку" – скільки заробляє кожна позиція.':
         '"Show margin / markup" – how much each item earns.',
     'Прайслисти: окремі набори цін для різних джерел замовлень.':
         'Price lists: separate sets of prices for different order sources.',
-    '«Додати прайслист» – новий список; ціни в ньому задають на сторінці «Ціни».':
+    '"Додати прайслист" – новий список; ціни в ньому задають на сторінці "Ціни".':
         '"Add a price list" – a new list; its prices are set on the "Prices" page.',
-    'Колонка «Джерела» показує, які джерела замовлень беруть ціни з цього списку.':
+    'Колонка "Джерела" показує, які джерела замовлень беруть ціни з цього списку.':
         'The "Sources" column shows which order sources take their prices from this list.',
     'Джерела замовлень (сайт, Instagram…) і прайслист кожного.':
         'Order sources (website, Instagram…) and the price list of each.',
@@ -1112,21 +1112,21 @@ const en = {
         "A source's price list sets the product prices in CRM orders from that source.",
     'Банківська виписка: платежі клієнтів, які треба прив’язати до рахунків CRM.':
         'Bank statement: customer payments to be linked to CRM bills.',
-    "«Фільтр» → «Лише не прив'язані» – що лишилось розібрати.":
+    '"Фільтр" → "Лише не прив\'язані" – що лишилось розібрати.':
         '"Filter" → "Unlinked only" – what is left to sort out.',
-    "Розгорніть платіж і натисніть «Прив'язати замовлення вручну» – ERP запропонує схожі рахунки за ім’ям, сумою й датою.":
+    'Розгорніть платіж і натисніть "Прив\'язати замовлення вручну" – ERP запропонує схожі рахунки за ім’ям, сумою й датою.':
         'Expand a payment and click "Link an order manually" – the ERP suggests bills that match by name, amount and date.',
     'Прив’язаний рахунок стає оплаченим; коли оплачено всі рахунки замовлення, воно стає оплаченим і в CRM.':
         "A linked bill becomes paid; once all of an order's bills are paid, the order becomes paid in the CRM too.",
     'Баланс розрахунків: скільки винні кожному постачальнику.':
         'Balance: how much is owed to each vendor.',
-    '«Фільтр» – лише з боргом або без боргу.':
+    '"Фільтр" – лише з боргом або без боргу.':
         '"Filter" – only with a debt, or only without.',
     'Рахунки замовлень CRM: оплати, які бухгалтер підтверджує чи відхиляє.':
         'CRM order bills: payments the accountant approves or declines.',
-    '«Фільтр» → «На розгляді» – клієнт надіслав квитанцію, і вона чекає на рішення.':
+    '"Фільтр" → "На розгляді" – клієнт надіслав квитанцію, і вона чекає на рішення.':
         '"Filter" → "Under review" – the customer sent a receipt and it waits for a decision.',
-    '«Підтвердити платіж» – рахунок стає оплаченим, а коли оплачено все, замовлення стає оплаченим і в CRM.':
+    '"Підтвердити платіж" – рахунок стає оплаченим, а коли оплачено все, замовлення стає оплаченим і в CRM.':
         '"Approve payment" – the bill becomes paid, and once everything is paid, the order becomes paid in the CRM too.',
     'Відхилений рахунок менеджер побачить у CRM як неоплачений.':
         'The manager sees a declined bill in the CRM as unpaid.',
@@ -1198,7 +1198,7 @@ const en = {
     'Товар: {{line}}': 'Item: {{line}}',
     'Тканини {{type}}: нових рулонів {{rolls}}, {{length}} м': '{{type}} fabrics: {{rolls}} new rolls, {{length}} m',
     'Опція компонента': 'Component option',
-    'Прайслист «{{title}}»{{tags}}: джерела – {{sources}}': 'Price list "{{title}}"{{tags}}: sources – {{sources}}',
+    'Прайслист "{{title}}"{{tags}}: джерела – {{sources}}': 'Price list "{{title}}"{{tags}}: sources – {{sources}}',
     ', основний': ', default',
     ', неактивний': ', inactive',
     'ціни немає': 'no price',
