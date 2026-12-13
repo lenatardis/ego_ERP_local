@@ -1139,7 +1139,7 @@ const en = {
     'Ваше питання': 'Your question',
     'Ваше питання…': 'Your question…',
     'Надіслати': 'Send',
-    'Відповідає Google Gemini. Усі дані в демо вигадані.': 'Answered by Google Gemini. All data in the demo is fictional.',
+    'Відповідає безкоштовна модель Google Gemini. Усі дані в демо вигадані.': 'Answered by a free Google Gemini model. All data in the demo is fictional.',
     'Закрити помічника': 'Close the assistant',
     'Запитати помічника': 'Ask the assistant',
     'Забагато питань за годину – спробуйте трохи згодом.': 'Too many questions this hour – please try again a bit later.',

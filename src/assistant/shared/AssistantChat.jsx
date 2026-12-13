@@ -207,7 +207,7 @@ const AssistantChat = ({ url, app, lang, role, t, runTool, resolveLink, navigate
                                 <SendIcon />
                             </button>
                         </div>
-                        <p className={styles.notice}>{t('Відповідає Google Gemini. Усі дані в демо вигадані.')}</p>
+                        <p className={styles.notice}>{t('Відповідає безкоштовна модель Google Gemini. Усі дані в демо вигадані.')}</p>
                     </form>
                 </section>
             )}
