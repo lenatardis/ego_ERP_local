@@ -334,6 +334,8 @@ const prices = async ({ item, price_list: priceList } = {}) => {
         });
     });
     if (rows.length > 12) lines.push(t('…і ще {{count}}', { count: rows.length - 12 }));
+    // the model once read 5x7 / 7x7 as "density and number of pillowcases": say what they are
+    if (lines.some((line) => /[57]\s*[x×]\s*7/.test(line))) lines.push(t('5x7 і 7x7 у назві комплекту – розмір наволочок у ньому (Наволочка 5x7 або 7x7).'));
     return { result: { found: rows.length, lines }, links: [{ path: '/newPrices', label: t('Ціни') }] };
 };
 

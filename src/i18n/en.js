@@ -1192,6 +1192,8 @@ const en = {
 
     // ---- AI assistant: lookups the chat runs for the model (src/assistant/erpTools.js)
     '…і ще {{count}}': '…and {{count}} more',
+    '5x7 і 7x7 у назві комплекту – розмір наволочок у ньому (Наволочка 5x7 або 7x7).':
+        '5x7 and 7x7 in a kit name are its pillowcase size (Pillowcase 5x7 or 7x7).',
     'Рахунок {{id}}': 'Bill {{id}}',
     'CRM замовлення №{{id}}': 'CRM order #{{id}}',
     'тип не вказано': 'type not set',
