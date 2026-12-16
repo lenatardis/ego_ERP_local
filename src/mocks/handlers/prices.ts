@@ -46,7 +46,7 @@ const PRICES = 'prices';
 const COST_PRICES = 'costPrices';
 const PAGE_SIZE = 25;
 
-// The three late kit prices (LATE_PRICE_IDS, shared/catalog/prices.ts) are part of DEMO_PRICES, so the shared store
+// The late kit and component prices (LATE_PRICE_IDS, shared/catalog/prices.ts) are part of DEMO_PRICES, so the shared store
 // starts with them; the ERP-private copy they used to be added to (marker `latePricesAdded`) is no longer read.
 const prices = (): Price[] => getSharedCollection(PRICES, DEMO_PRICES);
 const savePrices = (list: Price[]) => saveSharedCollection(PRICES, list);

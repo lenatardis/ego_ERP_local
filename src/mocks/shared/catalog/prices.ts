@@ -232,17 +232,22 @@ Object.entries(basisUah)
 // PRNG, so the rest of the catalog chain is untouched. The seed's carts don't pick these kits (seed.ts), so the demo
 // orders, bills and bank lines stay as they were. The ERP adds them once to a visitor's stored prices (handlers/prices.ts).
 export const LATE_PRICED_KITS = [1, 10, 20];
+// Likewise (2026-12-16) the two duvet covers left without any price, 7x7 and 180x215: a split kit is priced by its
+// components, so every "Двоспальний" kit (180x215) showed a 0 грн part once split and couldn't be saved.
+export const LATE_PRICED_COMPONENTS = [5, 9];
 export const LATE_PRICE_IDS = new Set<number>();
 const DEFAULT_PRICELIST_ID = DEMO_PRICELISTS.find((pl) => pl.is_default)!.id;
-LATE_PRICED_KITS.forEach((kitId) => {
-    const basis = basisUah[ownerKey('kit_template', kitId)];
+const addLatePrice = (owner: PriceOwner, ownerId: number) => {
+    const basis = basisUah[ownerKey(owner, ownerId)];
     LATE_PRICE_IDS.add(DEMO_PRICES.length + 1);
     DEMO_PRICES.push({
         id: DEMO_PRICES.length + 1,
-        owner: 'kit_template',
-        owner_id: kitId,
+        owner,
+        owner_id: ownerId,
         prices_list_id: DEFAULT_PRICELIST_ID,
         price: Math.max(10, Math.round((basis * MARKUPS[DEFAULT_PRICELIST_ID]) / 10) * 10).toFixed(2),
         manager_id: MANAGERS.length ? MANAGERS[0].id : null,
     });
-});
+};
+LATE_PRICED_KITS.forEach((id) => addLatePrice('kit_template', id));
+LATE_PRICED_COMPONENTS.forEach((id) => addLatePrice('kit_component_template', id));
